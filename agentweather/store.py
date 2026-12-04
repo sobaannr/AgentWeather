@@ -1,0 +1,242 @@
+"""Storage abstraction: Hopsworks Feature Store + Model Registry, with a local
+Parquet fallback (used for tests and when no Hopsworks key is configured).
+
+All feature groups are declared in ``FEATURE_GROUPS`` so names / keys live in one place.
+Every row written gets an ``updated_at`` column; reads de-duplicate on the primary key
+keeping the newest ``updated_at`` (makes upserts safe on any backend).
+"""
+from __future__ import annotations
+
+import json
+import logging
+import shutil
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+
+from . import config
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class FG:
+    primary_key: tuple[str, ...]
+    event_time: str
+    description: str
+
+
+FEATURE_GROUPS: dict[str, FG] = {
+    "weather_observations": FG(("city", "timestamp"), "timestamp",
+                               "Fused + imputed hourly raw observations (OpenWeather, AQICN, Open-Meteo)"),
+    "weather_features": FG(("city", "timestamp"), "timestamp",
+                           "Engineered hourly features with 24h-ahead targets (target_* empty for newest 24h)"),
+    "forecast_ledger": FG(("run_id", "metric", "target_time"), "created_at",
+                          "Forecast Ledger: every model forecast produced by the Forecast Agent"),
+    "agent_call_log": FG(("call_id",), "timestamp", "Every LLM call: prompt, response, latency, status"),
+    "agent_failure_log": FG(("call_id",), "timestamp", "Failed LLM calls and agent errors"),
+    "drift_log": FG(("event_id",), "timestamp", "Data and model drift checks and actions"),
+    "weather_alerts": FG(("alert_id",), "created_at", "Hazard alerts written by the Alert Agent"),
+    "weather_reports": FG(("report_id",), "created_at", "News-style weather reports"),
+    "agent_runs": FG(("run_id",), "started_at", "One row per LangGraph run (shared state between runs)"),
+    "model_metrics": FG(("training_run_id", "target", "model"), "trained_at",
+                        "Validation RMSE / MAE / R2 for every model family and target"),
+    "shap_importance": FG(("training_run_id", "target", "feature", "kind"), "trained_at",
+                          "SHAP explanations (global mean |SHAP| and local latest-forecast SHAP)"),
+}
+
+
+def _now() -> pd.Timestamp:
+    return pd.Timestamp(datetime.now(timezone.utc)).tz_localize(None)
+
+
+def _prepare(df: pd.DataFrame) -> pd.DataFrame:
+    """Normalise dtypes so every insert has an identical schema: datetimes -> naive UTC,
+    all numbers -> float64, everything else -> str."""
+    out = {}
+    for col in df.columns:
+        s = df[col].reset_index(drop=True)
+        name = str(col).lower()
+        if pd.api.types.is_datetime64_any_dtype(s):
+            s = pd.to_datetime(s, utc=True).dt.tz_localize(None).astype("datetime64[ns]")
+        elif pd.api.types.is_bool_dtype(s) or pd.api.types.is_numeric_dtype(s):
+            s = s.astype("float64")
+        else:
+            s = s.astype(object).where(s.notna(), "").astype(str)
+        out[name] = s
+    out["updated_at"] = pd.Series([_now()] * len(df), dtype="datetime64[ns]")
+    return pd.DataFrame(out)
+
+
+def _normalise_read(df: pd.DataFrame, name: str) -> pd.DataFrame:
+    if df is None or df.empty:
+        return pd.DataFrame()
+    for col in df.columns:
+        if pd.api.types.is_datetime64_any_dtype(df[col]):
+            df[col] = pd.to_datetime(df[col], utc=True).dt.tz_localize(None)
+    pk = list(FEATURE_GROUPS[name].primary_key)
+    if "updated_at" in df and all(k in df for k in pk):
+        df = df.sort_values("updated_at").drop_duplicates(pk, keep="last")
+    ev = FEATURE_GROUPS[name].event_time
+    if ev in df:
+        df = df.sort_values(ev)
+    return df.reset_index(drop=True)
+
+
+# ========================================================================== local
+class LocalStore:
+    backend = "local"
+
+    def __init__(self, root: Path = config.LOCAL_DATA_DIR):
+        self.root = Path(root)
+        (self.root / "fg").mkdir(parents=True, exist_ok=True)
+        (self.root / "models").mkdir(parents=True, exist_ok=True)
+
+    def _path(self, name: str) -> Path:
+        return self.root / "fg" / f"{name}.parquet"
+
+    def exists(self, name: str) -> bool:
+        return self._path(name).exists()
+
+    def insert(self, name: str, df: pd.DataFrame, wait: bool = False) -> None:
+        if df is None or df.empty:
+            return
+        new = _prepare(df)
+        p = self._path(name)
+        if p.exists():
+            new = pd.concat([pd.read_parquet(p), new], ignore_index=True)
+            new = _normalise_read(new, name)
+        new.to_parquet(p, index=False)
+
+    def read(self, name: str, since: pd.Timestamp | None = None, time_col: str | None = None) -> pd.DataFrame:
+        p = self._path(name)
+        if not p.exists():
+            return pd.DataFrame()
+        df = _normalise_read(pd.read_parquet(p), name)
+        time_col = time_col or FEATURE_GROUPS[name].event_time
+        if since is not None and time_col in df:
+            df = df[df[time_col] >= since]
+        return df.reset_index(drop=True)
+
+    # ---- model registry
+    def save_model(self, local_dir: Path, metrics: dict, description: str) -> int:
+        base = self.root / "models" / config.MODEL_NAME
+        base.mkdir(parents=True, exist_ok=True)
+        versions = [int(p.name[1:]) for p in base.glob("v*") if p.name[1:].isdigit()]
+        v = max(versions, default=0) + 1
+        shutil.copytree(local_dir, base / f"v{v}")
+        (base / f"v{v}" / "_registry.json").write_text(json.dumps(
+            {"version": v, "metrics": metrics, "description": description}, indent=2))
+        return v
+
+    def latest_model(self) -> tuple[Path, dict] | None:
+        base = self.root / "models" / config.MODEL_NAME
+        versions = [int(p.name[1:]) for p in base.glob("v*") if p.name[1:].isdigit()] if base.exists() else []
+        if not versions:
+            return None
+        d = base / f"v{max(versions)}"
+        return d, json.loads((d / "_registry.json").read_text())
+
+
+# ====================================================================== hopsworks
+class HopsworksStore:
+    backend = "hopsworks"
+
+    def __init__(self):
+        import hopsworks  # heavy import, only when needed
+
+        kwargs = {"api_key_value": config.HOPSWORKS_API_KEY}
+        if config.HOPSWORKS_PROJECT:
+            kwargs["project"] = config.HOPSWORKS_PROJECT
+        if config.HOPSWORKS_HOST:
+            kwargs.update(host=config.HOPSWORKS_HOST, port=443)
+        self.project = hopsworks.login(**kwargs)
+        self.fs = self.project.get_feature_store()
+        self._mr = None
+        self._fgs: dict[str, object] = {}
+
+    @property
+    def mr(self):
+        if self._mr is None:
+            self._mr = self.project.get_model_registry()
+        return self._mr
+
+    def _get_fg(self, name: str):
+        if name in self._fgs:
+            return self._fgs[name]
+        try:
+            fg = self.fs.get_feature_group(name, version=1)
+        except Exception:  # noqa: BLE001 - raises when it does not exist
+            fg = None
+        if fg is not None:
+            self._fgs[name] = fg
+        return fg
+
+    def exists(self, name: str) -> bool:
+        return self._get_fg(name) is not None
+
+    def insert(self, name: str, df: pd.DataFrame, wait: bool = False) -> None:
+        if df is None or df.empty:
+            return
+        spec = FEATURE_GROUPS[name]
+        data = _prepare(df)
+        fg = self._get_fg(name)
+        if fg is None:
+            fg = self.fs.get_or_create_feature_group(
+                name=name, version=1, primary_key=list(spec.primary_key), event_time=spec.event_time,
+                description=spec.description, online_enabled=False,
+                time_travel_format=config.HOPSWORKS_TABLE_FORMAT)
+            self._fgs[name] = fg
+        fg.insert(data, write_options={"wait_for_job": wait})
+
+    def read(self, name: str, since: pd.Timestamp | None = None, time_col: str | None = None) -> pd.DataFrame:
+        fg = self._get_fg(name)
+        if fg is None:
+            return pd.DataFrame()
+        time_col = time_col or FEATURE_GROUPS[name].event_time
+        try:
+            if since is not None:
+                df = fg.filter(fg.get_feature(time_col) >= since.to_pydatetime()).read()
+            else:
+                df = fg.read()
+        except Exception as e:  # noqa: BLE001 - e.g. FG exists but has no committed data yet
+            log.warning("Reading %s failed: %s", name, e)
+            return pd.DataFrame()
+        df = _normalise_read(df, name)
+        if since is not None and time_col in df:
+            df = df[df[time_col] >= since]
+        return df.reset_index(drop=True)
+
+    def save_model(self, local_dir: Path, metrics: dict, description: str) -> int:
+        clean = {k: float(v) for k, v in metrics.items() if isinstance(v, (int, float))}
+        model = self.mr.python.create_model(name=config.MODEL_NAME, metrics=clean, description=description[:1000])
+        model.save(str(local_dir))
+        return int(model.version)
+
+    def latest_model(self) -> tuple[Path, dict] | None:
+        try:
+            models = self.mr.get_models(config.MODEL_NAME)
+        except Exception:  # noqa: BLE001
+            return None
+        if not models:
+            return None
+        m = max(models, key=lambda x: x.version)
+        path = Path(m.download())
+        return path, {"version": m.version, "metrics": m.training_metrics or {}, "description": m.description}
+
+
+_STORE = None
+
+
+def get_store():
+    """Return the configured store (cached)."""
+    global _STORE
+    if _STORE is None:
+        backend = config.STORE_BACKEND
+        if backend == "auto":
+            backend = "hopsworks" if config.HOPSWORKS_API_KEY else "local"
+        _STORE = HopsworksStore() if backend == "hopsworks" else LocalStore()
+        log.info("Using %s store", _STORE.backend)
+    return _STORE

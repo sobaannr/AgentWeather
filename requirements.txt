@@ -1,0 +1,14 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+numpy
+pandas
+pyarrow
+requests
+python-dotenv
+scikit-learn
+statsmodels
+torch
+shap
+joblib
+langgraph
+matplotlib
+hopsworks[python]
