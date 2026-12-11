@@ -37,7 +37,8 @@ $repo = gh repo view --json nameWithOwner -q .nameWithOwner
 Write-Host "Repository: https://github.com/$repo"
 
 # 2) secrets + variables (set BEFORE the first push so the first workflow run has them)
-foreach ($n in $secretNames) { if ($envs[$n]) { $envs[$n] | gh secret set $n --repo $repo; Write-Host "secret   $n set" } }
+# --body, not a pipe: Windows PowerShell 5.1 can prepend a BOM when piping to native programs.
+foreach ($n in $secretNames) { if ($envs[$n]) { gh secret set $n --body $envs[$n] --repo $repo; Write-Host "secret   $n set" } }
 foreach ($n in $varNames)    { if ($envs[$n]) { gh variable set $n --body $envs[$n] --repo $repo; Write-Host "variable $n set" } }
 if ($envs["HF_TOKEN"]) {
     $hfUser = (Invoke-RestMethod -Uri "https://huggingface.co/api/whoami-v2" -Headers @{ Authorization = "Bearer $($envs['HF_TOKEN'])" }).name

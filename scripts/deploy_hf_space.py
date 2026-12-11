@@ -43,7 +43,7 @@ ML pipeline and a LangGraph agent layer. Deployed automatically from GitHub Acti
 
 
 def main() -> int:
-    token = os.getenv("HF_TOKEN")
+    token = (os.getenv("HF_TOKEN") or "").strip().lstrip("﻿").strip()
     if not token:
         print("HF_TOKEN not set - skipping dashboard deployment")
         return 0

@@ -15,6 +15,8 @@ except Exception:  # pragma: no cover
 
 def _env(name: str, default: str | None = None) -> str | None:
     val = os.getenv(name)
+    if val is not None:  # tolerate stray whitespace / a BOM pasted into a secret
+        val = val.strip().lstrip("﻿").strip()
     return val if val not in (None, "") else default
 
 
