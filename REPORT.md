@@ -1,0 +1,123 @@
+# AgentWeather — Project Report
+
+Live numbers are regenerated automatically every day by CI and committed to `reports/`:
+[`reports/model_metrics.md`](reports/model_metrics.md) (validation RMSE/MAE/R² of every model),
+[`reports/agent_performance.md`](reports/agent_performance.md) (alert quality, drift, LLM failures, live skill),
+[`reports/EDA.md`](reports/EDA.md) (exploratory analysis). This document explains the design decisions.
+
+## 1. Data sources
+
+| Source | Used for | Notes |
+|---|---|---|
+| **OpenWeather** Current Weather | live temperature, humidity, pressure, wind, rain (1 h), clouds | free key; priority source for weather |
+| **OpenWeather** Air Pollution (current + history since Nov 2020) | PM2.5, PM10, NO₂, O₃, CO, SO₂ → US-EPA AQI | history makes the backfill AQI consistent with live data |
+| **AQICN** feed (`geo:lat;lon`) | live station AQI | priority source for AQI; readings older than 3 h, or from a station more than `AQICN_MAX_KM` (25 km) away, are rejected. In Dec 2026 no Lahore station was live on AQICN (the nearest, Amritsar, is 50 km away and across a border), so AQI currently comes from OpenWeather. Set `AQICN_STATION` to a station id when one comes back online. |
+| **Open-Meteo** archive (ERA5), forecast (`past_days`), air-quality | full-history weather, UV index, AQ fallback | no key; the only free source of hourly history for weather and UV |
+
+AQICN and OpenWeather Current have no free history, so the **backfill** uses OpenWeather air-pollution
+history + Open-Meteo, and the **hourly** run uses all three with source priority. The exact same
+`fuse → impute → build_features` code runs in both modes.
+
+## 2. Fusion and imputation
+
+* **Fusion — source priority, per column.** AQI: AQICN › OpenWeather (PM→EPA AQI, 2024 breakpoints) ›
+  Open-Meteo US AQI. Pollutants and weather: OpenWeather › Open-Meteo. UV: Open-Meteo. The winning
+  source is stored in `aqi_source` / `weather_source` so the mix is auditable (dashboard EDA tab).
+* **Imputation** (in order): (1) the fallback source fills API downtime; (2) precipitation gaps → 0 mm;
+  (3) gaps ≤ 6 h → time interpolation (wind direction via sin/cos to handle 359°→1°); (4) longer gaps →
+  hour-of-day median (keeps the diurnal cycle, e.g. UV stays 0 at night); (5) ffill/bfill for edge cases.
+  Each row stores the list of imputed columns (`imputed`, `n_imputed`).
+* **Self-healing:** if cron runs are skipped, the next run re-fetches Open-Meteo from the last stored
+  hour and overwrites previously imputed cells when real data appears.
+
+## 3. Features and targets
+
+Time (local hour, weekday, day, month, day-of-year, cyclic encodings, weekend), wind u/v components,
+lags (1/3/6/24 h), rates of change (1/3/24 h), rolling means (3/6/24 h), 24 h std and max, 24 h rain total,
+3 h pressure tendency. Targets are the observations shifted 24 h ahead; the newest 24 rows have no
+target and are used only for forecasting — row *t* predicts *t + 24 h*, so each hourly run produces a
+complete 24-hour curve from one 24 h-ahead model.
+
+## 4. Models
+
+**Three models from three different families are trained for every metric, and exactly one is deployed
+per metric.** The naive baseline is trained alongside purely as the reference every model is compared to.
+
+| Family | Model | Per metric | Why |
+|---|---|---|---|
+| Statistical | SARIMAX ARMA(2,1) + Fourier daily/yearly exogenous terms | one SARIMAX per target series; rain probability = P(precipitation ≥ 0.1 mm) from the precipitation model's 24 h predictive distribution | classic time-series model; 24-step forecasts for every origin in one vectorised Kalman pass (mean and variance unit-tested against statsmodels) |
+| Classical ML | Random Forest regressor (classifier for rain probability) | one forest per target | non-linear interactions, robust to outliers, SHAP TreeExplainer |
+| Deep learning | 2-layer LSTM (PyTorch) over 24 h windows | **one LSTM per metric** (e.g. the wind LSTM outputs speed + direction sin/cos) | captures temporal dynamics |
+| *Reference* | naive baseline: value 24 h before the target hour | - | required comparison; strong for diurnal variables |
+
+| Metric | Targets the chosen family must produce |
+|---|---|
+| AQI | aqi |
+| Temperature | temperature |
+| Precipitation | precipitation (mm) + rain probability |
+| Humidity | humidity |
+| UV index | uv_index |
+| Wind | wind speed + direction (sin, cos) |
+
+* **Residual learning:** Random Forest and LSTM regressors predict the 24 h change relative to
+  persistence and add it back, so they degrade gracefully towards the baseline instead of below it.
+* **Split:** time-based — last 30 days for validation; training rows whose target falls inside the
+  validation window are dropped (no leakage). LSTM early-stops on the last 10 % of *training* data.
+* **Metrics:** RMSE, MAE, R² per target; wind direction also as circular MAE (degrees).
+* **Selection - one model per metric:** for each metric, each of the three families gets the score
+  mean(RMSE ÷ baseline RMSE) over that metric's targets (this makes mm and probability, or speed and
+  direction, comparable); the lowest score is deployed for every target of that metric. Scores below 1
+  beat persistence. Bundle score = the same ratio averaged over all targets.
+* **Promotion:** the current production bundle is re-scored on the *new* validation window and the
+  new bundle is registered only if it is better. Models are not refit on validation data so this
+  comparison stays fair.
+* **Explainability:** SHAP TreeExplainer on each metric's Random Forest (a surrogate when another family was deployed, labelled as such) — global mean |SHAP| and a local
+  explanation of the latest hour, stored in the feature store and shown in the dashboard.
+
+## 5. Agent layer
+
+One LangGraph graph: `load_state → forecast → alert → (report if new alert or daily) → drift → persist`.
+Each node is wrapped so a failure is logged to the failure log and the graph still completes.
+
+* **Forecast Agent** — loads the latest features + production bundle, forecasts the next 24 h,
+  writes every value to the Forecast Ledger (run, created time, feature time, target time, metric,
+  forecast, model, version).
+* **Alert Agent** — fixed rules (`agents/rules.py`): EPA AQI categories, NOAA heat index, cold,
+  rain intensity/24 h totals/probability, humidity extremes, WHO UV bands, Beaufort wind. The LLM writes
+  messages for the general public, sensitive groups and outdoor workers; output is JSON-validated and
+  any missing/invalid message falls back to a template with built-in advice.
+* **Weather Report Agent** — news-style report from forecast summaries + alerts; template fallback.
+* **Drift Agent** — PSI data drift (last 7 days vs the same calendar month of the training data,
+  threshold 0.25) and model drift (ledger RMSE over last 72 h ÷ validation RMSE, threshold 1.5).
+  On drift: GitHub issue (or webhook) at most once per 12 h; workflow-dispatch of `train.yml` when there
+  is model drift or data drift on ≥ 2 features (12 h cooldown); every check is logged to `drift_log`.
+* **LLM fallbacks:** Groq `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b` → any other available Groq chat model (auto-discovered, so retired models never break the agents) → template. Every attempt is
+  logged (prompt, response, latency, status).
+
+## 6. Issues and fixes
+
+| Issue | Fix |
+|---|---|
+| AQICN and OpenWeather Current have no free history | backfill from OpenWeather air-pollution history + Open-Meteo; same code path as hourly |
+| ERA5 archive lags ~5 days | the last weeks come from Open-Meteo's forecast endpoint with explicit dates |
+| GitHub cron is best-effort (late / skipped runs) | every run re-reads 7 days of context and back-fills missing hours |
+| Wind direction is circular (359° ≈ 1°) | model sin/cos, recombine with `atan2`, circular MAE; one family chosen for speed + direction together |
+| Rain is mostly zero | rain probability modelled separately from mm (classifier / LSTM output / SARIMAX predictive distribution) |
+| SARIMAX 24-step forecasts from thousands of origins were slow | closed form `Z·T²³·a(t+1|t) + x'β` over the Kalman predicted states (exact, tested) |
+| Comparing models trained at different times is unfair | re-score production on the new validation window; never refit on validation |
+| Random Forest lost to persistence on temperature (trees cannot extrapolate to a new season) | **residual learning**: tabular models and the LSTM predict the 24 h *change* relative to persistence; a flag stored on each fitted model keeps older registered bundles scoring correctly |
+| PSI against a whole year flags every season change as drift | data drift compares the live week with the **same calendar month** of the training data (falls back to all training data if that month is missing) |
+| Hourly drift checks would notify/retrain every hour | team notified once per 12 h; retraining only for model drift or data drift on ≥ 2 features, with a 12 h cooldown |
+| Hopsworks writes are asynchronous | features are written with `wait_for_job` before the agents read them; logs are written async |
+| Offline upserts can return duplicates | every row has `updated_at`; reads de-duplicate on the primary key |
+| Hopsworks schema mismatches (int vs float) | all numerics cast to float64 before every insert |
+| LLM rate limits / outages | model fallback chain + templates; failures logged and shown on the dashboard |
+| Scheduled workflows disable after 60 idle days | daily CI commit of refreshed reports keeps the repo active |
+| Dashboard deploys usually need clicks | Hugging Face Space created, configured and updated via API from Actions |
+
+## 7. Agent performance
+
+See [`reports/agent_performance.md`](reports/agent_performance.md), regenerated daily:
+alert counts by level, LLM-vs-template share, **alert precision** (did the observed values cross the
+threshold inside the alert window?), drift checks/events/retrains, LLM success rate, latency and failure
+reasons, and live 24 h-ahead forecast skill per metric.

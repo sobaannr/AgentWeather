@@ -1,0 +1,27 @@
+{
+  // Terminal > Run Task...  (or Ctrl+Shift+P -> "Tasks: Run Task")
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Setup: install requirements",
+      "type": "shell",
+      "command": "if (-not (Test-Path .venv)) { python -m venv .venv }; .\\.venv\\Scripts\\python.exe -m pip install --upgrade pip; .\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt pytest streamlit plotly",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run: full local pipeline (backfill -> train -> agents)",
+      "type": "shell",
+      "command": ".\\.venv\\Scripts\\python.exe -m pipelines.backfill; if ($?) { .\\.venv\\Scripts\\python.exe -m pipelines.training_pipeline }; if ($?) { .\\.venv\\Scripts\\python.exe -m pipelines.run_agents --force-report }",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Deploy: push to GitHub and start the automation (one time)",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts\\setup_github.ps1",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ]
+}

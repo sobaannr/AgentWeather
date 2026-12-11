@@ -1,0 +1,14 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "python.envFile": "${workspaceFolder}/.env",
+  "python.terminal.activateEnvironment": true,
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["tests", "-q"],
+  "terminal.integrated.defaultProfile.windows": "PowerShell",
+  "terminal.integrated.env.windows": { "PSExecutionPolicyPreference": "Bypass" },
+  "files.exclude": {
+    "**/__pycache__": true,
+    ".pytest_cache": true
+  },
+  "python-envs.defaultEnvManager": "ms-python.python:system"
+}

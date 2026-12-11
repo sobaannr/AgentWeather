@@ -1,0 +1,8 @@
+streamlit
+plotly
+pandas
+numpy
+pyarrow
+requests
+python-dotenv
+hopsworks[python]

@@ -1,0 +1,59 @@
+name: hourly-feature-and-agents
+
+on:
+  schedule:
+    - cron: "7 * * * *"        # every hour (minute 7 avoids the top-of-hour rush on GitHub)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["agentweather/**", "pipelines/**", "requirements.txt", ".github/workflows/hourly.yml"]
+
+permissions:
+  contents: read
+  actions: write      # lets the Drift Agent dispatch train.yml
+  issues: write       # lets the Drift Agent open a "drift" issue for the team
+
+concurrency:
+  group: agentweather-hourly
+  cancel-in-progress: false
+
+env:
+  OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+  AQICN_API_KEY: ${{ secrets.AQICN_API_KEY }}
+  HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+  HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
+  HOPSWORKS_HOST: ${{ secrets.HOPSWORKS_HOST }}
+  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+  TEAM_WEBHOOK_URL: ${{ secrets.TEAM_WEBHOOK_URL }}
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  CITY: ${{ vars.CITY }}
+  CITY_LAT: ${{ vars.CITY_LAT }}
+  CITY_LON: ${{ vars.CITY_LON }}
+  CITY_TZ: ${{ vars.CITY_TZ }}
+  AW_STORE: hopsworks
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90   # the first run also backfills 2 years and trains
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Feature pipeline (auto-backfill on first run)
+        id: features
+        run: python -m pipelines.feature_pipeline
+      - name: Train if no model is registered yet
+        run: python -m pipelines.training_pipeline --if-missing --reason bootstrap
+      - name: Agents (forecast, alert, report, drift)
+        id: agents
+        run: python -m pipelines.run_agents
+      - name: Keep the dashboard awake
+        if: always()
+        continue-on-error: true
+        run: |
+          if [ -n "${{ vars.DASHBOARD_URL }}" ]; then curl -s -o /dev/null -m 30 "${{ vars.DASHBOARD_URL }}" || true; fi

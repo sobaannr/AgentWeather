@@ -1,0 +1,35 @@
+name: deploy-dashboard
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "agentweather/config.py", "agentweather/store.py", "scripts/deploy_hf_space.py",
+            ".github/workflows/deploy_dashboard.yml"]
+  schedule:
+    - cron: "0 3 * * 0"        # weekly redeploy: picks up refreshed EDA/metrics reports
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install huggingface_hub
+      - name: Deploy to Hugging Face Spaces
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_NAME: ${{ vars.HF_SPACE_NAME }}
+          HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+          HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
+          HOPSWORKS_HOST: ${{ secrets.HOPSWORKS_HOST }}
+          CITY: ${{ vars.CITY }}
+          CITY_LAT: ${{ vars.CITY_LAT }}
+          CITY_LON: ${{ vars.CITY_LON }}
+          CITY_TZ: ${{ vars.CITY_TZ }}
+        run: python scripts/deploy_hf_space.py

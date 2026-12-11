@@ -1,0 +1,59 @@
+name: daily-training
+
+on:
+  schedule:
+    - cron: "30 1 * * *"       # daily 01:30 UTC
+  workflow_dispatch:            # also dispatched automatically by the Drift Agent
+    inputs:
+      reason:
+        description: "Why training was requested"
+        required: false
+        default: "manual"
+
+permissions:
+  contents: write     # commit refreshed reports (also keeps the scheduled workflows from being auto-disabled)
+
+concurrency:
+  group: agentweather-training
+  cancel-in-progress: false
+
+env:
+  OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+  AQICN_API_KEY: ${{ secrets.AQICN_API_KEY }}
+  HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+  HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
+  HOPSWORKS_HOST: ${{ secrets.HOPSWORKS_HOST }}
+  CITY: ${{ vars.CITY }}
+  CITY_LAT: ${{ vars.CITY_LAT }}
+  CITY_LON: ${{ vars.CITY_LON }}
+  CITY_TZ: ${{ vars.CITY_TZ }}
+  AW_STORE: hopsworks
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: EDA
+        continue-on-error: true
+        run: python -m pipelines.eda
+      - name: Train, evaluate, register if better
+        run: python -m pipelines.training_pipeline --reason "${{ github.event.inputs.reason || 'scheduled' }}"
+      - name: Agent performance report
+        continue-on-error: true
+        run: python -m pipelines.agent_report
+      - name: Commit refreshed reports
+        run: |
+          git config user.name "agentweather-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports
+          git commit -m "chore(reports): refresh EDA and model metrics [skip ci]" || exit 0
+          git pull --rebase --autostash || true
+          git push || true

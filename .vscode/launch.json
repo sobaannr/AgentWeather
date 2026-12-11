@@ -1,0 +1,54 @@
+{
+  // Run & Debug panel (Ctrl+Shift+D): pick a step from the dropdown and press F5.
+  // Every step reads the keys from .env automatically.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "1. Check API keys",
+      "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/check_keys.py",
+      "cwd": "${workspaceFolder}", "envFile": "${workspaceFolder}/.env", "console": "integratedTerminal"
+    },
+    {
+      "name": "2. Backfill history (2 years)",
+      "type": "debugpy", "request": "launch", "module": "pipelines.backfill",
+      "cwd": "${workspaceFolder}", "envFile": "${workspaceFolder}/.env", "console": "integratedTerminal"
+    },
+    {
+      "name": "3. Train models",
+      "type": "debugpy", "request": "launch", "module": "pipelines.training_pipeline",
+      "cwd": "${workspaceFolder}", "envFile": "${workspaceFolder}/.env", "console": "integratedTerminal"
+    },
+    {
+      "name": "4. Hourly feature pipeline",
+      "type": "debugpy", "request": "launch", "module": "pipelines.feature_pipeline",
+      "cwd": "${workspaceFolder}", "envFile": "${workspaceFolder}/.env", "console": "integratedTerminal"
+    },
+    {
+      "name": "5. Run agents (forecast, alerts, report, drift)",
+      "type": "debugpy", "request": "launch", "module": "pipelines.run_agents", "args": ["--force-report"],
+      "cwd": "${workspaceFolder}", "envFile": "${workspaceFolder}/.env", "console": "integratedTerminal"
+    },
+    {
+      "name": "6. Dashboard (opens http://localhost:8501)",
+      "type": "debugpy", "request": "launch", "module": "streamlit",
+      "args": ["run", "app/streamlit_app.py", "--server.port", "8501"],
+      "cwd": "${workspaceFolder}", "envFile": "${workspaceFolder}/.env", "console": "integratedTerminal"
+    },
+    {
+      "name": "EDA report",
+      "type": "debugpy", "request": "launch", "module": "pipelines.eda",
+      "cwd": "${workspaceFolder}", "envFile": "${workspaceFolder}/.env", "console": "integratedTerminal"
+    },
+    {
+      "name": "Agent performance report",
+      "type": "debugpy", "request": "launch", "module": "pipelines.agent_report",
+      "cwd": "${workspaceFolder}", "envFile": "${workspaceFolder}/.env", "console": "integratedTerminal"
+    },
+    {
+      "name": "Unit tests",
+      "type": "debugpy", "request": "launch", "module": "pytest", "args": ["-q"],
+      "cwd": "${workspaceFolder}", "console": "integratedTerminal", "env": { "AW_STORE": "local" }
+    }
+  ]
+}
