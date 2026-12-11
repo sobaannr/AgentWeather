@@ -189,7 +189,10 @@ class HopsworksStore:
                 description=spec.description, online_enabled=False,
                 time_travel_format=config.HOPSWORKS_TABLE_FORMAT)
             self._fgs[name] = fg
-        fg.insert(data, write_options={"wait_for_job": wait})
+        # Always wait: every insert starts a materialization job on the Hopsworks cluster, and the
+        # free tier's CPU quota (6 cores) rejects jobs when several are launched at once. Waiting
+        # runs them one after another. `wait` is kept for API compatibility with LocalStore.
+        fg.insert(data, write_options={"wait_for_job": True})
 
     def read(self, name: str, since: pd.Timestamp | None = None, time_col: str | None = None) -> pd.DataFrame:
         fg = self._get_fg(name)
