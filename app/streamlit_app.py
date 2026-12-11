@@ -17,18 +17,38 @@ from plotly.subplots import make_subplots
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
-def _secrets_to_env() -> None:
+def _secrets_to_env() -> bool:
     """On Streamlit Community Cloud the keys live in the app's Secrets box (st.secrets).
-    Copy them into the environment before the package reads its configuration."""
+    Copy them into the environment before the package reads its configuration.
+    Accepts top-level keys or keys inside one [section]. Returns True if anything new was set."""
     try:
-        for key, val in st.secrets.items():
-            if isinstance(val, (str, int, float)) and not os.getenv(key):
-                os.environ[key] = str(val)
+        items = dict(st.secrets)
     except Exception:  # noqa: BLE001 - no secrets file locally: .env is used instead
-        pass
+        return False
+    flat = {}
+    for key, val in items.items():
+        if hasattr(val, "items"):  # e.g. [hopsworks] section
+            flat.update({k: v for k, v in val.items() if not hasattr(v, "items")})
+        else:
+            flat[key] = val
+    changed = False
+    for key, val in flat.items():
+        key, val = str(key).strip().upper(), str(val).strip()
+        if val and os.getenv(key) != val:
+            os.environ[key] = val
+            changed = True
+    return changed
 
 
-_secrets_to_env()
+if _secrets_to_env() and "agentweather.config" in sys.modules:
+    # Secrets were added or changed while the app was running: rebuild the configuration and
+    # the store connection instead of keeping the one made without keys.
+    import importlib
+
+    for _mod in ("agentweather.config", "agentweather.store"):
+        importlib.reload(sys.modules[_mod])
+    st.cache_resource.clear()
+    st.cache_data.clear()
 from agentweather import config  # noqa: E402
 from agentweather.aqi import aqi_category  # noqa: E402
 from agentweather.store import get_store  # noqa: E402
@@ -86,6 +106,10 @@ def latest_forecast(ledger: pd.DataFrame) -> pd.DataFrame:
 
 # ----------------------------------------------------------------------------- header
 st.title(f"AgentWeather — {config.CITY}")
+if store().backend != "hopsworks":
+    st.error("Not connected to Hopsworks: no `HOPSWORKS_API_KEY` was found. On Streamlit Community Cloud add "
+             "it under *Manage app → Settings → Secrets* as a top-level line, e.g. "
+             '`HOPSWORKS_API_KEY = "..."`, then reboot the app.')
 obs = read("weather_observations", days=3)
 ledger = read("forecast_ledger", days=2)
 fc = latest_forecast(ledger)
