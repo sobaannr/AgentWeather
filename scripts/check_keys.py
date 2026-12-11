@@ -47,18 +47,6 @@ def groq():
                                 headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"}))
 
 
-def huggingface():
-    r = requests.get("https://huggingface.co/api/whoami-v2", timeout=TIMEOUT,
-                     headers={"Authorization": f"Bearer {config.HF_TOKEN}"})
-    if r.status_code != 200:
-        return _status(r)
-    info = r.json()
-    role = (info.get("auth", {}).get("accessToken", {}) or {}).get("role", "?")
-    if role not in ("write", "fineGrained", "admin"):
-        return False, f"token works but its type is '{role}' - create a WRITE token"
-    return True, f"OK (user {info.get('name')}, token type {role})"
-
-
 def hopsworks_check():
     try:
         import hopsworks
@@ -68,7 +56,7 @@ def hopsworks_check():
     if config.HOPSWORKS_PROJECT:
         kwargs["project"] = config.HOPSWORKS_PROJECT
     if config.HOPSWORKS_HOST:
-        kwargs["host"] = config.HOPSWORKS_HOST
+        kwargs.update(host=config.HOPSWORKS_HOST, port=443)
     project = hopsworks.login(**kwargs)
     project.get_feature_store()
     return True, f"OK (project {project.name})"
@@ -79,7 +67,7 @@ CHECKS = [
     ("Groq", "GROQ_API_KEY", groq, True),
     ("OpenWeather", "OPENWEATHER_API_KEY", openweather, True),
     ("AQICN", "AQICN_API_KEY", aqicn, True),
-    ("Hugging Face", "HF_TOKEN", huggingface, True),]
+]
 
 
 def main() -> int:

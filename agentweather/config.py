@@ -43,7 +43,6 @@ HOPSWORKS_HOST = _env("HOPSWORKS_HOST", "eu-west.cloud.hopsworks.ai")  # Hopswor
 HOPSWORKS_TABLE_FORMAT = _env("HOPSWORKS_TABLE_FORMAT", "ICEBERG")
 GROQ_API_KEY = _env("GROQ_API_KEY")
 GROQ_MODELS = [m.strip() for m in _env("GROQ_MODELS", "openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b").split(",") if m.strip()]
-HF_TOKEN = _env("HF_TOKEN")  # dashboard deployment to Hugging Face Spaces
 TEAM_WEBHOOK_URL = _env("TEAM_WEBHOOK_URL")  # optional Slack/Discord webhook for drift alerts
 GITHUB_TOKEN = _env("GITHUB_TOKEN")
 GITHUB_REPOSITORY = _env("GITHUB_REPOSITORY")

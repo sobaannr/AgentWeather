@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,6 +15,20 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+def _secrets_to_env() -> None:
+    """On Streamlit Community Cloud the keys live in the app's Secrets box (st.secrets).
+    Copy them into the environment before the package reads its configuration."""
+    try:
+        for key, val in st.secrets.items():
+            if isinstance(val, (str, int, float)) and not os.getenv(key):
+                os.environ[key] = str(val)
+    except Exception:  # noqa: BLE001 - no secrets file locally: .env is used instead
+        pass
+
+
+_secrets_to_env()
 from agentweather import config  # noqa: E402
 from agentweather.aqi import aqi_category  # noqa: E402
 from agentweather.store import get_store  # noqa: E402

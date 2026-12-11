@@ -113,7 +113,7 @@ Each node is wrapped so a failure is logged to the failure log and the graph sti
 | Hopsworks schema mismatches (int vs float) | all numerics cast to float64 before every insert |
 | LLM rate limits / outages | model fallback chain + templates; failures logged and shown on the dashboard |
 | Scheduled workflows disable after 60 idle days | daily CI commit of refreshed reports keeps the repo active |
-| Dashboard deploys usually need clicks | Hugging Face Space created, configured and updated via API from Actions |
+| Hugging Face Docker Spaces became paid-only for new accounts (HTTP 402) | dashboard moved to Streamlit Community Cloud: one-time 3-minute connection, then it redeploys itself on every push |
 
 ## 7. Agent performance
 
