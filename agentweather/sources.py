@@ -26,8 +26,11 @@ from .aqi import us_aqi
 log = logging.getLogger(__name__)
 
 _session = requests.Session()
-_session.mount("https://", HTTPAdapter(max_retries=Retry(total=4, backoff_factor=1.5,
-                                                         status_forcelist=[429, 500, 502, 503, 504])))
+# respect_retry_after_header=False: a rate-limited API can answer 429 with "Retry-After: 3600",
+# which would otherwise make a scheduled run sleep for an hour. Worst case here is ~10 s of backoff.
+_session.mount("https://", HTTPAdapter(max_retries=Retry(total=3, backoff_factor=1.5,
+                                                         status_forcelist=[429, 500, 502, 503, 504],
+                                                         respect_retry_after_header=False)))
 _session.headers["User-Agent"] = "AgentWeather/1.0 (student forecasting project)"
 
 

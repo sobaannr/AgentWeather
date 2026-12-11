@@ -174,6 +174,20 @@ class HopsworksStore:
             self._fgs[name] = fg
         return fg
 
+    def _no_stats(self, fg) -> None:
+        """Turn off automatic statistics: each insert would otherwise start a second Spark job,
+        doubling the load on the free tier's CPU quota. EDA and drift are computed in pandas."""
+        if getattr(fg, "_aw_stats_off", False):
+            return
+        try:
+            cfg = fg.statistics_config
+            if cfg is None or getattr(cfg, "enabled", True):
+                fg.statistics_config = False
+                fg.update_statistics_config()
+        except Exception as e:  # noqa: BLE001 - never block a write on this
+            log.warning("Could not disable statistics for %s: %s", fg.name, type(e).__name__)
+        fg._aw_stats_off = True
+
     def exists(self, name: str) -> bool:
         return self._get_fg(name) is not None
 
@@ -187,8 +201,9 @@ class HopsworksStore:
             fg = self.fs.get_or_create_feature_group(
                 name=name, version=1, primary_key=list(spec.primary_key), event_time=spec.event_time,
                 description=spec.description, online_enabled=False,
-                time_travel_format=config.HOPSWORKS_TABLE_FORMAT)
+                time_travel_format=config.HOPSWORKS_TABLE_FORMAT, statistics_config=False)
             self._fgs[name] = fg
+        self._no_stats(fg)
         # Always wait: every insert starts a materialization job on the Hopsworks cluster, and the
         # free tier's CPU quota (6 cores) rejects jobs when several are launched at once. Waiting
         # runs them one after another. `wait` is kept for API compatibility with LocalStore.

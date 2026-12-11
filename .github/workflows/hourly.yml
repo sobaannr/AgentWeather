@@ -44,13 +44,18 @@ jobs:
           cache: pip
       - name: Install
         run: pip install -r requirements.txt
+      # Per-step limits: a hung API call fails one step instead of blocking the hourly queue.
       - name: Feature pipeline (auto-backfill on first run)
         id: features
+        timeout-minutes: 30
         run: python -m pipelines.feature_pipeline
       - name: Train if no model is registered yet
+        timeout-minutes: 50
         run: python -m pipelines.training_pipeline --if-missing --reason bootstrap
       - name: Agents (forecast, alert, report, drift)
         id: agents
+        if: ${{ !cancelled() }}   # still forecast from stored data if this hour's ingestion failed
+        timeout-minutes: 30
         run: python -m pipelines.run_agents
       - name: Keep the dashboard awake
         if: always()
