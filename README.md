@@ -5,6 +5,9 @@ End-to-end, **fully automated** 24-hour forecasting of six weather and air-quali
 on a free serverless stack, with a **LangGraph** agent layer that forecasts, writes alerts and a
 news-style report, and watches for data/model drift.
 
+**Live dashboard:** https://agentweather-lahore.streamlit.app ·
+**Automation runs:** [GitHub Actions](../../actions)
+
 | Piece | Where it runs | Trigger |
 |---|---|---|
 | Feature pipeline (fetch → fuse → impute → features → Hopsworks) | GitHub Actions `hourly.yml` | every hour (cron) |
