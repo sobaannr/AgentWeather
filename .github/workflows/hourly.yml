@@ -57,8 +57,44 @@ jobs:
         if: ${{ !cancelled() }}   # still forecast from stored data if this hour's ingestion failed
         timeout-minutes: 30
         run: python -m pipelines.run_agents
+      # Streamlit Community Cloud only counts real browser visits, so a plain curl
+      # does not stop the app from going to sleep. Open it in headless Chromium.
       - name: Keep the dashboard awake
         if: always()
         continue-on-error: true
+        timeout-minutes: 6
+        env:
+          DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
         run: |
-          if [ -n "${{ vars.DASHBOARD_URL }}" ]; then curl -s -o /dev/null -m 30 "${{ vars.DASHBOARD_URL }}" || true; fi
+          if [ -z "$DASHBOARD_URL" ]; then echo "DASHBOARD_URL is not set; skipping the keep-awake visit."; exit 0; fi
+          pip install -q playwright || { echo "Could not install playwright; skipping."; exit 0; }
+          python -m playwright install --with-deps chromium > /dev/null 2>&1 || { echo "Could not install Chromium; skipping."; exit 0; }
+          python - <<'PY' || echo "Keep-awake script ended with an error; ignoring."
+          import os
+          from playwright.sync_api import sync_playwright
+
+          url = os.environ["DASHBOARD_URL"]
+          try:
+              with sync_playwright() as p:
+                  browser = p.chromium.launch(headless=True)
+                  page = browser.new_page()
+                  page.goto(url, timeout=90_000)
+                  try:
+                      page.wait_for_load_state("networkidle", timeout=60_000)
+                  except Exception:
+                      pass
+                  wake = page.get_by_role("button", name="get this app back up")
+                  if wake.count() > 0:
+                      wake.first.click()
+                      try:
+                          wake.first.wait_for(state="detached", timeout=120_000)
+                          page.wait_for_load_state("networkidle", timeout=60_000)
+                          print("Dashboard was asleep and has been woken up.")
+                      except Exception:
+                          print("Dashboard was asleep; wake-up was requested but it did not finish loading within 120 s.")
+                  else:
+                      print("Dashboard was already awake.")
+                  browser.close()
+          except Exception as exc:
+              print(f"Keep-awake visit failed: {type(exc).__name__}: {exc}")
+          PY
