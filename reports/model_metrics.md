@@ -1,6 +1,6 @@
 # Model metrics - Lahore
 
-Training run `train-20261214T062850-b96276` at 2026-12-14 06:28:50.494005 UTC (drift: data:aqi, data:pm25, data:temperature, data:humidity, data:wind_speed, data:pressure, model:temperature).
+Training run `train-20261214T160055-4863b5` at 2026-12-14 16:00:55.577594 UTC (scheduled).
 Train rows: 16974, validation rows: 721 (from 2026-11-13 06:00:00).
 Bundle relative RMSE (RMSE / naive-baseline RMSE, mean over targets): **0.875**
 Production model score on the same validation window: 0.847
