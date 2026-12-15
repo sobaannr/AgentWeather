@@ -1,6 +1,6 @@
 # Model metrics - Lahore
 
-Training run `train-20261215T033946-cd156f` at 2026-12-15 03:39:46.275855 UTC (drift: data:aqi, data:pm25, data:temperature, data:humidity, data:wind_speed, data:pressure).
+Training run `train-20261215T203901-922b06` at 2026-12-15 20:39:01.828999 UTC (scheduled).
 Train rows: 16995, validation rows: 721 (from 2026-11-14 03:00:00).
 Bundle relative RMSE (RMSE / naive-baseline RMSE, mean over targets): **0.887**
 Production model score on the same validation window: 0.848
@@ -17,18 +17,18 @@ Three candidate families are trained for every metric; the one with the lowest m
 | precipitation | 1.139 | 1.034 | 0.857 | **lstm** |
 | humidity | 2.704 | 0.897 | 0.872 | **lstm** |
 | uv_index | 3.286 | 0.970 | 1.027 | **random_forest** |
-| wind | 0.953 | 0.804 | 0.825 | **random_forest** |
+| wind | 0.928 | 0.804 | 0.825 | **random_forest** |
 
 ## Every model on every target (validation set)
 
 | target | model | RMSE | MAE | R² | selected |
 |---|---|---|---|---|---|
 | aqi | baseline | 66.091 | 41.340 | 0.612 |  |
-| aqi | sarimax | 82.129 | 61.027 | 0.401 |  |
+| aqi | sarimax | 82.145 | 61.038 | 0.401 |  |
 | aqi | random_forest | 73.126 | 56.667 | 0.525 | yes |
 | aqi | lstm | 76.835 | 58.181 | 0.476 |  |
 | temperature | baseline | 1.107 | 0.773 | 0.927 |  |
-| temperature | sarimax | 4.682 | 4.175 | -0.305 |  |
+| temperature | sarimax | 4.682 | 4.174 | -0.305 |  |
 | temperature | random_forest | 1.085 | 0.747 | 0.930 |  |
 | temperature | lstm | 1.008 | 0.729 | 0.939 | yes |
 | precipitation | baseline | 0.172 | 0.036 | -0.746 |  |
@@ -36,7 +36,7 @@ Three candidate families are trained for every metric; the one with the lowest m
 | precipitation | random_forest | 0.225 | 0.071 | -1.982 |  |
 | precipitation | lstm | 0.161 | 0.062 | -0.522 | yes |
 | rain | baseline | 0.269 | 0.072 | -0.651 |  |
-| rain | sarimax | 0.369 | 0.361 | -2.111 |  |
+| rain | sarimax | 0.369 | 0.361 | -2.112 |  |
 | rain | random_forest | 0.204 | 0.066 | 0.044 |  |
 | rain | lstm | 0.210 | 0.053 | -0.007 | yes |
 | humidity | baseline | 7.885 | 5.270 | 0.758 |  |
@@ -52,17 +52,17 @@ Three candidate families are trained for every metric; the one with the lowest m
 | wind_speed | random_forest | 0.525 | 0.428 | 0.157 | yes |
 | wind_speed | lstm | 0.540 | 0.432 | 0.107 |  |
 | wind_dir_sin | baseline | 0.851 | 0.632 | -0.322 |  |
-| wind_dir_sin | sarimax | 0.712 | 0.606 | 0.074 |  |
+| wind_dir_sin | sarimax | 0.712 | 0.607 | 0.074 |  |
 | wind_dir_sin | random_forest | 0.681 | 0.576 | 0.154 | yes |
 | wind_dir_sin | lstm | 0.717 | 0.588 | 0.062 |  |
 | wind_dir_cos | baseline | 0.600 | 0.442 | -0.275 |  |
-| wind_dir_cos | sarimax | 0.605 | 0.459 | -0.297 |  |
+| wind_dir_cos | sarimax | 0.561 | 0.419 | -0.115 |  |
 | wind_dir_cos | random_forest | 0.496 | 0.403 | 0.126 | yes |
 | wind_dir_cos | lstm | 0.494 | 0.397 | 0.137 |  |
 
 Wind direction circular MAE (degrees):
 
 - baseline: 55.9°
-- sarimax: 55.6°
+- sarimax: 55.1°
 - random_forest: 51.8°
 - lstm: 54.6°
