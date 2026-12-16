@@ -1,9 +1,9 @@
 # Model metrics - Lahore
 
-Training run `train-20261215T203901-922b06` at 2026-12-15 20:39:01.828999 UTC (scheduled).
-Train rows: 16995, validation rows: 721 (from 2026-11-14 03:00:00).
-Bundle relative RMSE (RMSE / naive-baseline RMSE, mean over targets): **0.887**
-Production model score on the same validation window: 0.848
+Training run `train-20261216T002227-f7c28e` at 2026-12-16 00:22:27.835363 UTC (drift: data:aqi, data:pm25, data:temperature, data:humidity, data:wind_speed, data:pressure).
+Train rows: 17016, validation rows: 721 (from 2026-11-15 00:00:00).
+Bundle relative RMSE (RMSE / naive-baseline RMSE, mean over targets): **0.877**
+Production model score on the same validation window: 0.851
 Promoted to registry: **False**
 
 ## Model per metric
@@ -12,57 +12,57 @@ Three candidate families are trained for every metric; the one with the lowest m
 
 | metric | sarimax (statistical) | random_forest (classical ML) | lstm (deep learning) | selected |
 |---|---|---|---|---|
-| aqi | 1.243 | 1.106 | 1.163 | **random_forest** |
-| temperature | 4.231 | 0.981 | 0.911 | **lstm** |
-| precipitation | 1.139 | 1.034 | 0.857 | **lstm** |
-| humidity | 2.704 | 0.897 | 0.872 | **lstm** |
-| uv_index | 3.286 | 0.970 | 1.027 | **random_forest** |
-| wind | 0.928 | 0.804 | 0.825 | **random_forest** |
+| aqi | 1.268 | 1.126 | 1.243 | **random_forest** |
+| temperature | 4.364 | 0.986 | 0.938 | **lstm** |
+| precipitation | 1.135 | 1.045 | 0.796 | **lstm** |
+| humidity | 2.773 | 0.900 | 0.873 | **lstm** |
+| uv_index | 3.244 | 0.963 | 1.096 | **random_forest** |
+| wind | 0.981 | 0.801 | 0.830 | **random_forest** |
 
 ## Every model on every target (validation set)
 
 | target | model | RMSE | MAE | R² | selected |
 |---|---|---|---|---|---|
-| aqi | baseline | 66.091 | 41.340 | 0.612 |  |
-| aqi | sarimax | 82.145 | 61.038 | 0.401 |  |
-| aqi | random_forest | 73.126 | 56.667 | 0.525 | yes |
-| aqi | lstm | 76.835 | 58.181 | 0.476 |  |
-| temperature | baseline | 1.107 | 0.773 | 0.927 |  |
-| temperature | sarimax | 4.682 | 4.174 | -0.305 |  |
-| temperature | random_forest | 1.085 | 0.747 | 0.930 |  |
-| temperature | lstm | 1.008 | 0.729 | 0.939 | yes |
+| aqi | baseline | 66.183 | 41.617 | 0.612 |  |
+| aqi | sarimax | 83.935 | 64.010 | 0.375 |  |
+| aqi | random_forest | 74.529 | 58.722 | 0.508 | yes |
+| aqi | lstm | 82.240 | 61.956 | 0.400 |  |
+| temperature | baseline | 1.106 | 0.773 | 0.925 |  |
+| temperature | sarimax | 4.826 | 4.335 | -0.429 |  |
+| temperature | random_forest | 1.091 | 0.747 | 0.927 |  |
+| temperature | lstm | 1.038 | 0.736 | 0.934 | yes |
 | precipitation | baseline | 0.172 | 0.036 | -0.746 |  |
-| precipitation | sarimax | 0.156 | 0.077 | -0.432 |  |
-| precipitation | random_forest | 0.225 | 0.071 | -1.982 |  |
-| precipitation | lstm | 0.161 | 0.062 | -0.522 | yes |
+| precipitation | sarimax | 0.151 | 0.071 | -0.352 |  |
+| precipitation | random_forest | 0.228 | 0.072 | -2.082 |  |
+| precipitation | lstm | 0.141 | 0.056 | -0.168 | yes |
 | rain | baseline | 0.269 | 0.072 | -0.651 |  |
-| rain | sarimax | 0.369 | 0.361 | -2.112 |  |
-| rain | random_forest | 0.204 | 0.066 | 0.044 |  |
-| rain | lstm | 0.210 | 0.053 | -0.007 | yes |
-| humidity | baseline | 7.885 | 5.270 | 0.758 |  |
-| humidity | sarimax | 21.320 | 17.264 | -0.772 |  |
-| humidity | random_forest | 7.070 | 4.779 | 0.805 |  |
-| humidity | lstm | 6.877 | 4.965 | 0.816 | yes |
-| uv_index | baseline | 0.279 | 0.093 | 0.920 |  |
-| uv_index | sarimax | 0.917 | 0.786 | 0.141 |  |
-| uv_index | random_forest | 0.271 | 0.089 | 0.925 | yes |
-| uv_index | lstm | 0.287 | 0.117 | 0.916 |  |
-| wind_speed | baseline | 0.668 | 0.528 | -0.366 |  |
-| wind_speed | sarimax | 0.676 | 0.549 | -0.400 |  |
-| wind_speed | random_forest | 0.525 | 0.428 | 0.157 | yes |
-| wind_speed | lstm | 0.540 | 0.432 | 0.107 |  |
-| wind_dir_sin | baseline | 0.851 | 0.632 | -0.322 |  |
-| wind_dir_sin | sarimax | 0.712 | 0.607 | 0.074 |  |
-| wind_dir_sin | random_forest | 0.681 | 0.576 | 0.154 | yes |
-| wind_dir_sin | lstm | 0.717 | 0.588 | 0.062 |  |
-| wind_dir_cos | baseline | 0.600 | 0.442 | -0.275 |  |
-| wind_dir_cos | sarimax | 0.561 | 0.419 | -0.115 |  |
-| wind_dir_cos | random_forest | 0.496 | 0.403 | 0.126 | yes |
-| wind_dir_cos | lstm | 0.494 | 0.397 | 0.137 |  |
+| rain | sarimax | 0.374 | 0.366 | -2.194 |  |
+| rain | random_forest | 0.205 | 0.065 | 0.040 |  |
+| rain | lstm | 0.208 | 0.056 | 0.010 | yes |
+| humidity | baseline | 7.825 | 5.178 | 0.755 |  |
+| humidity | sarimax | 21.701 | 17.849 | -0.882 |  |
+| humidity | random_forest | 7.041 | 4.755 | 0.802 |  |
+| humidity | lstm | 6.829 | 4.759 | 0.814 | yes |
+| uv_index | baseline | 0.278 | 0.091 | 0.921 |  |
+| uv_index | sarimax | 0.901 | 0.768 | 0.173 |  |
+| uv_index | random_forest | 0.268 | 0.087 | 0.927 | yes |
+| uv_index | lstm | 0.304 | 0.116 | 0.906 |  |
+| wind_speed | baseline | 0.674 | 0.534 | -0.399 |  |
+| wind_speed | sarimax | 0.724 | 0.585 | -0.613 |  |
+| wind_speed | random_forest | 0.526 | 0.432 | 0.149 | yes |
+| wind_speed | lstm | 0.555 | 0.445 | 0.051 |  |
+| wind_dir_sin | baseline | 0.859 | 0.634 | -0.330 |  |
+| wind_dir_sin | sarimax | 0.707 | 0.622 | 0.099 |  |
+| wind_dir_sin | random_forest | 0.684 | 0.577 | 0.155 | yes |
+| wind_dir_sin | lstm | 0.717 | 0.578 | 0.074 |  |
+| wind_dir_cos | baseline | 0.605 | 0.446 | -0.266 |  |
+| wind_dir_cos | sarimax | 0.634 | 0.479 | -0.387 |  |
+| wind_dir_cos | random_forest | 0.500 | 0.404 | 0.136 | yes |
+| wind_dir_cos | lstm | 0.503 | 0.394 | 0.125 |  |
 
 Wind direction circular MAE (degrees):
 
-- baseline: 55.9°
-- sarimax: 55.1°
-- random_forest: 51.8°
-- lstm: 54.6°
+- baseline: 56.6°
+- sarimax: 57.1°
+- random_forest: 52.3°
+- lstm: 53.9°
