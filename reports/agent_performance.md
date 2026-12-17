@@ -1,6 +1,6 @@
 # Agent performance - last 30 days (Lahore)
 
-_Generated automatically 2026-12-16 21:57 UTC._
+_Generated automatically 2026-12-17 07:42 UTC._
 
 ## Agent runs
 
@@ -11,9 +11,9 @@ _Generated automatically 2026-12-16 21:57 UTC._
 
 - Alert messages: 45 (2 distinct hazards); LLM-written 100.0%, template fallback 0.0%
 - By level: danger: 36, advisory: 9
-- **Verification (precision)**: 61.1% of 18 finished alert windows saw the hazard actually observed.
+- **Verification (precision)**: 63.2% of 19 finished alert windows saw the hazard actually observed.
   - advisory: 55.6% of 9
-  - danger: 66.7% of 9
+  - danger: 70.0% of 10
 
 ## Drift detection
 
@@ -44,9 +44,9 @@ _Generated automatically 2026-12-16 21:57 UTC._
 
 | metric | n | MAE | RMSE | bias |
 |---|---|---|---|---|
-| aqi | 123 | 59.27 | 65.04 | +58.32 |
-| temperature | 123 | 1.12 | 1.56 | +0.35 |
-| precipitation | 123 | 0.05 | 0.10 | +0.04 |
-| humidity | 123 | 3.26 | 4.26 | -0.05 |
-| uv_index | 123 | 0.12 | 0.29 | +0.03 |
-| wind_speed | 123 | 0.45 | 0.55 | +0.02 |
+| aqi | 128 | 59.73 | 65.30 | +57.72 |
+| temperature | 128 | 1.11 | 1.54 | +0.35 |
+| precipitation | 128 | 0.05 | 0.10 | +0.04 |
+| humidity | 128 | 3.46 | 4.52 | -0.38 |
+| uv_index | 128 | 0.11 | 0.28 | +0.03 |
+| wind_speed | 128 | 0.45 | 0.56 | +0.00 |
