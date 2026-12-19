@@ -1,52 +1,52 @@
 # Agent performance - last 30 days (Lahore)
 
-_Generated automatically 2026-12-18 14:26 UTC._
+_Generated automatically 2026-12-19 02:19 UTC._
 
 ## Agent runs
 
-- Runs: 16; successful: 100.0%; median duration 517.2s
-- Reports published: 6 (1 triggered by new alerts)
+- Runs: 19; successful: 100.0%; median duration 528.6s
+- Reports published: 7 (1 triggered by new alerts)
 
 ## Alert quality
 
-- Alert messages: 63 (2 distinct hazards); LLM-written 100.0%, template fallback 0.0%
-- By level: danger: 51, advisory: 12
-- **Verification (precision)**: 68.2% of 22 finished alert windows saw the hazard actually observed.
-  - advisory: 55.6% of 9
-  - danger: 76.9% of 13
+- Alert messages: 75 (2 distinct hazards); LLM-written 100.0%, template fallback 0.0%
+- By level: danger: 60, advisory: 15
+- **Verification (precision)**: 68.0% of 25 finished alert windows saw the hazard actually observed.
+  - advisory: 50.0% of 10
+  - danger: 80.0% of 15
 
 ## Drift detection
 
-- Checks: 200; drift events: 91 (data 88, model 3)
-- Retraining runs triggered: 45
-  - data/aqi: latest score 6.699 (threshold 0.25), max 8.393
-  - data/humidity: latest score 0.398 (threshold 0.25), max 1.089
-  - data/pm25: latest score 5.941 (threshold 0.25), max 7.738
+- Checks: 242; drift events: 108 (data 103, model 5)
+- Retraining runs triggered: 51
+  - data/aqi: latest score 6.582 (threshold 0.25), max 8.393
+  - data/humidity: latest score 0.528 (threshold 0.25), max 1.089
+  - data/pm25: latest score 5.795 (threshold 0.25), max 7.738
   - data/precipitation: latest score 0.000 (threshold 0.25), max 0.000
-  - data/pressure: latest score 1.838 (threshold 0.25), max 3.099
-  - data/temperature: latest score 0.802 (threshold 0.25), max 1.706
+  - data/pressure: latest score 1.121 (threshold 0.25), max 3.099
+  - data/temperature: latest score 0.795 (threshold 0.25), max 1.706
   - data/uv_index: latest score 0.004 (threshold 0.25), max 0.070
-  - data/wind_speed: latest score 0.213 (threshold 0.25), max 0.695
-  - model/aqi: latest score 1.078 (threshold 1.5), max 1.089
-  - model/humidity: latest score 1.031 (threshold 1.5), max 1.031
-  - model/precipitation: latest score 0.595 (threshold 1.5), max 1.121
-  - model/temperature: latest score 1.413 (threshold 1.5), max 2.234
-  - model/uv_index: latest score 1.397 (threshold 1.5), max 1.432
-  - model/wind_speed: latest score 1.250 (threshold 1.5), max 1.282
+  - data/wind_speed: latest score 0.185 (threshold 0.25), max 0.695
+  - model/aqi: latest score 1.176 (threshold 1.5), max 1.176
+  - model/humidity: latest score 1.121 (threshold 1.5), max 1.121
+  - model/precipitation: latest score 0.599 (threshold 1.5), max 1.121
+  - model/temperature: latest score 1.580 (threshold 1.5), max 2.234
+  - model/uv_index: latest score 1.406 (threshold 1.5), max 1.432
+  - model/wind_speed: latest score 1.349 (threshold 1.5), max 1.349
 
 ## LLM calls and failures
 
-- Calls: 24; success 100.0%; failures 0
-- Latency (successful): median 1.01s, p95 1.80s
-- Calls by agent: alert_agent: 17, report_agent: 7
+- Calls: 28; success 100.0%; failures 0
+- Latency (successful): median 0.96s, p95 1.80s
+- Calls by agent: alert_agent: 20, report_agent: 8
 
 ## Live forecast skill (24 h ahead, verified against observations)
 
 | metric | n | MAE | RMSE | bias |
 |---|---|---|---|---|
-| aqi | 163 | 60.69 | 66.97 | +56.81 |
-| temperature | 163 | 1.13 | 1.55 | +0.31 |
-| precipitation | 163 | 0.04 | 0.09 | +0.04 |
-| humidity | 163 | 4.17 | 5.60 | +0.35 |
-| uv_index | 163 | 0.11 | 0.27 | +0.00 |
-| wind_speed | 163 | 0.47 | 0.61 | -0.03 |
+| aqi | 175 | 63.78 | 72.02 | +59.01 |
+| temperature | 175 | 1.21 | 1.64 | +0.13 |
+| precipitation | 175 | 0.04 | 0.09 | +0.04 |
+| humidity | 175 | 4.40 | 5.78 | +0.84 |
+| uv_index | 175 | 0.11 | 0.27 | +0.00 |
+| wind_speed | 175 | 0.49 | 0.63 | +0.03 |
