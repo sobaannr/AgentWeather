@@ -62,7 +62,7 @@ jobs:
       - name: Keep the dashboard awake
         if: always()
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 9
         env:
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
         run: |
@@ -83,17 +83,19 @@ jobs:
                       page.wait_for_load_state("networkidle", timeout=60_000)
                   except Exception:
                       pass
+                  # The wake-up button disappears as soon as it is clicked, long before the app has
+                  # started, so wait for the app itself, which Streamlit serves in this frame.
+                  app = page.frame_locator('iframe[src*="/~/+/"]').get_by_test_id("stApp")
                   wake = page.get_by_role("button", name="get this app back up")
-                  if wake.count() > 0:
+                  asleep = wake.count() > 0
+                  if asleep:
                       wake.first.click()
-                      try:
-                          wake.first.wait_for(state="detached", timeout=120_000)
-                          page.wait_for_load_state("networkidle", timeout=60_000)
-                          print("Dashboard was asleep and has been woken up.")
-                      except Exception:
-                          print("Dashboard was asleep; wake-up was requested but it did not finish loading within 120 s.")
-                  else:
-                      print("Dashboard was already awake.")
+                  try:
+                      app.first.wait_for(state="visible", timeout=240_000)
+                      page.wait_for_timeout(15_000)
+                      print("Dashboard was asleep and is now running." if asleep else "Dashboard was already awake.")
+                  except Exception:
+                      print("::warning::The dashboard did not load within 240 s.")
                   browser.close()
           except Exception as exc:
               print(f"Keep-awake visit failed: {type(exc).__name__}: {exc}")
