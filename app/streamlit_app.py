@@ -16,6 +16,25 @@ for _p in (str(ROOT), str(Path(__file__).resolve().parent)):
         sys.path.insert(0, _p)
 
 
+def _code_stamp() -> tuple:
+    files = [*(ROOT / "app" / "dashboard").glob("*.py"), *(ROOT / "agentweather").rglob("*.py")]
+    return tuple(sorted((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files))
+
+
+def _drop_outdated_code(stamp: tuple) -> None:
+    """After a push Streamlit Community Cloud reruns this file but can keep the old versions of the
+    modules it imports, which breaks the page until someone restarts the app. Forget them when any
+    file has changed, so that they are imported again."""
+    loaded = sys.modules.get("dashboard")
+    if loaded is None or getattr(loaded, "code_stamp", None) == stamp:
+        return
+    for name in list(sys.modules):
+        if name.split(".")[0] in ("dashboard", "agentweather"):
+            sys.modules.pop(name, None)
+    st.cache_resource.clear()
+    st.cache_data.clear()
+
+
 def _secrets_to_env() -> bool:
     """On Streamlit Community Cloud the keys live in the app's Secrets box (st.secrets).
     Copy them into the environment before the package reads its configuration.
@@ -39,6 +58,9 @@ def _secrets_to_env() -> bool:
     return changed
 
 
+_stamp = _code_stamp()
+_drop_outdated_code(_stamp)
+
 if _secrets_to_env() and "agentweather.config" in sys.modules:
     # Secrets were added or changed while the app was running: rebuild the configuration and
     # the store connection instead of keeping the one made without keys.
@@ -57,6 +79,8 @@ from dashboard import agents, air_quality, explorer, forecast, models, monitorin
 from dashboard import data as D  # noqa: E402
 from dashboard import ui  # noqa: E402
 from dashboard.nav import PAGES  # noqa: E402
+
+sys.modules["dashboard"].code_stamp = _stamp
 
 ui.inject_css()
 

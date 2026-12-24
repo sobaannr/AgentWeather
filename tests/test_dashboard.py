@@ -1,4 +1,6 @@
 """The dashboard stays useful when new data stops or the feature store cannot be reached."""
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -140,3 +142,26 @@ def test_failed_login_is_explained_and_not_repeated_for_every_table(use, monkeyp
     monkeypatch.setattr(D, "store", fail)
     assert "cannot be reached" in page("overview")
     assert len(tries) == 1
+
+
+def test_app_reloads_its_modules_when_the_code_changes(tmp_path):
+    """Streamlit Cloud reruns the main file after a push but can keep the old modules in memory."""
+    root = Path(__file__).resolve().parents[1]
+    code = f"""
+import os
+import subprocess
+import sys
+from streamlit.testing.v1 import AppTest
+at = AppTest.from_file(r"{root / 'app' / 'streamlit_app.py'}", default_timeout=60).run()
+assert not at.exception, at.exception
+first = sys.modules["dashboard.data"]
+at.run()
+assert sys.modules["dashboard.data"] is first  # unchanged code is kept
+del first.connected_backend, sys.modules["dashboard"].code_stamp  # what an old version looks like
+at.run()
+assert not at.exception, at.exception
+assert sys.modules["dashboard.data"] is not first
+"""
+    env = {**os.environ, "AW_STORE": "local", "AW_LOCAL_DATA_DIR": str(tmp_path)}
+    r = subprocess.run([sys.executable, "-c", code], env=env, cwd=root, capture_output=True, text=True, timeout=150)
+    assert r.returncode == 0, r.stderr[-2000:]
