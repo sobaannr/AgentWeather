@@ -41,9 +41,10 @@ def render() -> None:
     t[5].metric("Retrains triggered", f"{int(runs['retrain_triggered'].sum())}" if len(runs) else "0", border=True)
 
     # ---------------------------------------------------------------- active alerts
-    ui.section("Active alerts", "Raised by the alert agent in its latest run; wording written per audience.")
+    ui.section("Active alerts" if D.stale_since() is None else "Alerts from the last run",
+               "Raised by the alert agent in its latest run; wording written per audience.")
     if runs.empty:
-        ui.empty("No agent runs in this period.")
+        ui.no_data("No agent runs in this period.")
     else:
         last_run = runs.sort_values("started_at")["run_id"].iloc[-1]
         cur = alerts[(alerts["run_id"] == last_run)] if not alerts.empty else alerts

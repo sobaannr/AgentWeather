@@ -103,9 +103,10 @@ with st.sidebar:
                 f"target='_blank'>Source code</a> · <a href='https://github.com/{repo}/actions' "
                 f"target='_blank'>Pipeline runs</a></div>", unsafe_allow_html=True)
 
-if D.store().backend != "hopsworks":
+if D.connected_backend() == "local":
     st.error("Not connected to Hopsworks: no `HOPSWORKS_API_KEY` was found. On Streamlit Community Cloud add "
              "it under Manage app, Settings, Secrets as a top-level line, for example "
              '`HOPSWORKS_API_KEY = "..."`.')
 
+ui.stale_notice()
 nav.run()

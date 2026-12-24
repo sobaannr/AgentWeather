@@ -9,7 +9,11 @@ import streamlit as st
 
 from agentweather import config
 from agentweather.aqi import aqi_category  # noqa: F401 - re-exported for pages
-from agentweather.store import get_store
+from agentweather.store import FEATURE_GROUPS, get_store
+
+# Runs are hourly at best and GitHub sometimes skips many in a row. After a full day without data the
+# last forecast has expired too, so the pages switch to "last saved" mode.
+STALE_HOURS = 24
 
 # --------------------------------------------------------------------------- metadata
 LABELS = {
@@ -127,13 +131,71 @@ def store():
     return get_store()
 
 
-@st.cache_data(ttl=300, show_spinner="Loading data")
-def read(name: str, days: float | None = None) -> pd.DataFrame:
-    since = None if days is None else utcnow() - pd.Timedelta(days=days)
+@st.cache_resource
+def _last_good() -> dict[str, pd.DataFrame]:
+    """The last successful read of each table and period, used when the store cannot be reached."""
+    return {}
+
+
+@st.cache_data(ttl=300, show_spinner="Connecting to the feature store")
+def connected_backend() -> str | None:
+    """Name of the store in use, or None when connecting to it fails.
+    Cached, so that a failed login is tried again every five minutes and not for every table."""
     try:
-        return store().read(name, since=since)
+        return store().backend
+    except Exception:  # noqa: BLE001 - the pages then say that the store cannot be reached
+        return None
+
+
+@st.cache_data(ttl=300, show_spinner="Loading data")
+def _fetch(name: str, days: float | None, end: pd.Timestamp | None) -> tuple[pd.DataFrame, bool]:
+    """(rows, whether the store could be read). ``end`` is None for "now"."""
+    if connected_backend() is None:
+        return pd.DataFrame(), False
+    since = None if days is None else (utcnow() if end is None else end) - pd.Timedelta(days=days)
+    try:
+        return store().read(name, since=since, strict=True), True
     except Exception:  # noqa: BLE001 - pages show an empty state instead of a stack trace
-        return pd.DataFrame()
+        return pd.DataFrame(), False
+
+
+def _read(name: str, days: float | None, end: pd.Timestamp | None) -> pd.DataFrame:
+    df, ok = _fetch(name, days, end)
+    key = f"{name}:{days}"
+    if ok:
+        _last_good()[key] = df
+        return df
+    return _last_good().get(key, df).copy()
+
+
+def stale_since() -> pd.Timestamp | None:
+    """None while data is arriving. Otherwise the time it stopped: the older of the newest
+    observation and the newest agent run, so that both are inside every page's period."""
+    limit = utcnow() - pd.Timedelta(hours=STALE_HOURS)
+    ends = []
+    for name in ("weather_observations", "agent_runs"):
+        col = FEATURE_GROUPS[name].event_time
+        df = _read(name, 3 if name == "weather_observations" else 7, None)
+        if df.empty or df[col].max() < limit:
+            everything = _read(name, None, None)
+            df = df if everything.empty else everything
+        if not df.empty:
+            ends.append(df[col].max())
+    return min(ends) if ends and min(ends) < limit else None
+
+
+def store_reachable() -> bool:
+    return _fetch("weather_observations", 3, None)[1]
+
+
+def clock() -> pd.Timestamp:
+    """The moment the pages describe: now, or the last saved data when nothing new arrives."""
+    return stale_since() or utcnow()
+
+
+def read(name: str, days: float | None = None) -> pd.DataFrame:
+    """Rows of a table from the last ``days`` days, counted back from ``clock()``."""
+    return _read(name, days, None if days is None else stale_since())
 
 
 def observations(days: float | None) -> pd.DataFrame:

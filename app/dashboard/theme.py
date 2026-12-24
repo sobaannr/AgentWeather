@@ -133,13 +133,13 @@ def style(fig: go.Figure, *, height: int = 320, legend: bool = True, hover: str 
     return fig
 
 
-def now_marker(fig: go.Figure, x, row: int | None = None, col: int | None = None) -> None:
-    """Solid hairline at the current time; labelled 'now' on single-panel charts."""
+def now_marker(fig: go.Figure, x, row: int | None = None, col: int | None = None, label: str = "now") -> None:
+    """Solid hairline at the current time (or the last update); labelled on single-panel charts."""
     p = palette()
     where = {} if row is None else {"row": row, "col": col}
     fig.add_vline(x=x, line_width=1, line_color=p.ink2, **where)
     if row is None:
-        fig.add_annotation(x=x, y=1, yref="paper", text="now", showarrow=False, xanchor="left", yanchor="top",
+        fig.add_annotation(x=x, y=1, yref="paper", text=label, showarrow=False, xanchor="left", yanchor="top",
                            xshift=4, font=dict(size=11, color=p.ink2))
 
 

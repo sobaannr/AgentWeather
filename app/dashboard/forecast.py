@@ -31,7 +31,7 @@ def render() -> None:
                    "from one hourly run to the next.")
     ledger = D.read("forecast_ledger", days=3)
     if ledger.empty:
-        ui.empty("No forecasts yet.")
+        ui.no_data("No forecasts yet.")
         return
     runs = D.forecast_runs(ledger)
 
@@ -50,7 +50,8 @@ def render() -> None:
     p = theme.palette()
     obs = D.observations(days=max(hist_h / 24, 1) + 1)
     fc = D.forecast_wide(ledger)
-    now = D.to_display(D.utcnow())
+    stale = D.stale_since() is not None
+    now = D.to_display(D.clock())
     fx = D.to_display(pd.Series(fc.index))
 
     # ---------------------------------------------------------------- summary tiles
@@ -58,7 +59,7 @@ def render() -> None:
         s = fc[m]
         t1, t2, t3, t4 = st.columns(4)
         if m == "precipitation":
-            t1.metric("Total, next 24 h", D.fmt(m, s.sum()), border=True)
+            t1.metric("Total, last forecast" if stale else "Total, next 24 h", D.fmt(m, s.sum()), border=True)
             t2.metric("Wettest hour", D.fmt(m, s.max()), f"at {D.to_display(s.idxmax()):%a %H:%M}",
                       delta_arrow="off", delta_color="off", border=True)
             rp = fc.get("rain_probability", pd.Series(dtype=float))
@@ -72,11 +73,11 @@ def render() -> None:
             t3.metric("24-hour mean", D.fmt(m, s.mean()), border=True)
             if not obs.empty and m in obs:
                 d = D.conv(m, float(s.iloc[-1])) - D.conv(m, float(obs[m].iloc[-1]))
-                t4.metric("Change from now to +24 h", f"{d:+.{D.decimals(m)}f} {D.unit(m)}".strip(), border=True)
+                t4.metric("Change over the forecast" if stale else "Change from now to +24 h", f"{d:+.{D.decimals(m)}f} {D.unit(m)}".strip(), border=True)
 
     # ---------------------------------------------------------------- main chart
     fig = go.Figure()
-    hist = obs[obs["timestamp"] >= D.utcnow() - pd.Timedelta(hours=hist_h)] if not obs.empty else obs
+    hist = obs[obs["timestamp"] >= D.clock() - pd.Timedelta(hours=hist_h)] if not obs.empty else obs
     ymax = 0.0
     if not hist.empty and m in hist:
         y = D.conv(m, hist[m].values)
@@ -107,7 +108,7 @@ def render() -> None:
                                      hovertemplate="%{y:.1f}"))
     if m == "aqi":
         _aqi_bands(fig, ymax)
-    theme.now_marker(fig, now)
+    theme.now_marker(fig, now, label="last update" if stale else "now")
     theme.style(fig, height=430, ytitle=D.axis_title(m))
     if m in ("precipitation", "uv_index", "aqi"):
         fig.update_yaxes(rangemode="tozero")
@@ -152,7 +153,7 @@ def render() -> None:
                                                                             gridcolor=p.grid, linecolor=p.axis),
                                         radialaxis=dict(gridcolor=p.grid, linecolor=p.axis, angle=90,
                                                         tickfont=dict(size=10))))
-            ui.chart_title("Wind rose, next 24 h", "Mean speed by direction the wind comes from.")
+            ui.chart_title("Wind rose, last forecast" if stale else "Wind rose, next 24 h", "Mean speed by direction the wind comes from.")
             ui.show(f4, key="fx_wind_rose")
 
     # ---------------------------------------------------------------- hourly table

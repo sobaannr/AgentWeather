@@ -135,6 +135,8 @@ Streamlit Community Cloud  (on every push)  → redeploys the dashboard, which r
   these tables but not save to them.
 * **Dashboard** (`app/streamlit_app.py`): forecasts + news report, agent activity & alerts, LLM call log
   and failures, drift charts & events, forecast-vs-actual, model metrics, SHAP global/local, interactive EDA.
+  When no new data has arrived for a day, every page shows the last saved readings and forecasts under a
+  "Not live" notice with the time of the last update.
 
 ## 4. Run locally (optional)
 

@@ -21,7 +21,7 @@ def render() -> None:
                    "are trained on.")
     obs = D.observations(days=None)
     if obs.empty:
-        ui.empty("No observations yet.")
+        ui.no_data("No observations yet.")
         return
     avail = [v for v in VARIABLES if v in obs and obs[v].notna().any()]
     lo, hi = obs["time"].min().to_pydatetime(), obs["time"].max().to_pydatetime()

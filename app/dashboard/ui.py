@@ -7,6 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from . import data as D
 from . import theme
 
 PLOTLY_CONFIG = {
@@ -81,6 +82,29 @@ def alert_card(level: str, label: str, message: str, meta: str = "") -> None:
 
 def empty(message: str) -> None:
     st.markdown(f"<div class='aw-empty'>{esc(message)}</div>", unsafe_allow_html=True)
+
+
+def no_data(message: str) -> None:
+    """Empty state for a table: says so when the reason is that the store cannot be reached."""
+    empty(message if D.store_reachable() else
+          "The feature store cannot be reached right now. Data will appear here when it is available again.")
+
+
+def stale_notice() -> None:
+    """One notice above every page while no new data arrives."""
+    since = D.stale_since()
+    if since is None:
+        return
+    reason = ("The hourly pipeline has not saved new data since then." if D.store_reachable()
+              else "The feature store cannot be reached right now.")
+    st.markdown(
+        f"<div class='aw-alert' role='status' style='margin-bottom:20px;border-left-color:{theme.STATUS['warning']}'>"
+        f"{pill('Not live', 'warning')}"
+        f"<div class='aw-alert-title'>Last updated {D.to_display(since):%d %b %Y, %H:%M} ({D.tz_label()}), "
+        f"{esc(D.age_text(since))}</div>"
+        f"<div class='aw-alert-body'>{reason} These pages show the last saved readings and forecasts, "
+        "not current conditions. They return to live data by themselves.</div></div>",
+        unsafe_allow_html=True)
 
 
 def show(fig: go.Figure, *, key: str, data: pd.DataFrame | None = None, data_label: str = "View data table") -> None:

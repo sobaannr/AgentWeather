@@ -152,7 +152,7 @@ def render() -> None:
                    "Three model families are trained for every metric each day; one is deployed per metric.")
     mm = D.read("model_metrics")
     if mm.empty:
-        ui.empty("No training run logged yet.")
+        ui.no_data("No training run logged yet.")
         return
     run_id = mm.sort_values("trained_at")["training_run_id"].iloc[-1]
     b = mm[(mm["training_run_id"] == run_id) & (mm["target"] == "_bundle")]

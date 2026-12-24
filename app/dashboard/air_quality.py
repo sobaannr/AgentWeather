@@ -32,7 +32,7 @@ def render() -> None:
     days = PERIODS[period]
     obs = D.observations(days=days)
     if obs.empty or "aqi" not in obs:
-        ui.empty("No air-quality observations yet.")
+        ui.no_data("No air-quality observations yet.")
         return
     p = theme.palette()
     s = obs.set_index("time")["aqi"].astype(float)
@@ -43,7 +43,7 @@ def render() -> None:
     worst_day = daily.idxmax() if daily.notna().any() else None
     unhealthy = float((s > 150).mean())
     t1, t2, t3, t4 = st.columns(4)
-    t1.metric("Current AQI", f"{cur:.0f}", _category(cur), delta_arrow="off", delta_color="off", border=True)
+    t1.metric("Current AQI" if D.stale_since() is None else "AQI at last update", f"{cur:.0f}", _category(cur), delta_arrow="off", delta_color="off", border=True)
     t2.metric(f"Mean, last {period}", f"{s.mean():.0f}", _category(s.mean()), delta_arrow="off",
               delta_color="off", border=True)
     t3.metric("Hours unhealthy or worse", f"{unhealthy:.0%}", "AQI above 150", delta_arrow="off",

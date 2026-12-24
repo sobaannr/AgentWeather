@@ -197,6 +197,8 @@ class HopsworksStore:
         try:
             return self.fs.get_feature_group(name, version=version)
         except Exception as e:  # noqa: BLE001 - raises when it does not exist
+            if isinstance(e, OSError):  # no connection or a timeout says nothing about the table
+                raise StoreReadError(f"Could not look up {name} v{version}: {type(e).__name__}") from e
             status = getattr(getattr(e, "response", None), "status_code", None)
             if status is not None and status not in (400, 404):
                 raise StoreReadError(f"Could not look up {name} v{version}: HTTP {status}") from e

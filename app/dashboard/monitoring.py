@@ -154,7 +154,7 @@ def render() -> None:
                    "from training conditions.")
     drift = D.read("drift_log", days=14)
     if drift.empty:
-        ui.empty("The Drift Agent has not logged any checks yet.")
+        ui.no_data("The Drift Agent has not logged any checks yet.")
     else:
         _drift(drift)
     ui.section("Live forecast accuracy", "Forecasts from the ledger matched with what was later observed.")

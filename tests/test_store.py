@@ -240,3 +240,14 @@ def test_drift_does_not_retrain_after_a_recent_run(monkeypatch):
     assert drift_agent._recent_retrain(now, "2026-12-25 01:00") is True
     monkeypatch.setattr(notify, "training_run_since", lambda h: True)
     assert drift_agent._recent_retrain(now, "2026-12-24 12:00") is True
+
+
+def test_a_lost_connection_is_not_a_missing_table(hw):
+    def offline(name, version):
+        raise ConnectionError("no route")
+    hw.fs.get_feature_group = offline
+    with pytest.raises(StoreReadError):
+        hw.read(NAME)
+    with pytest.raises(StoreReadError):
+        hw.insert(NAME, rows("a"))
+    assert not hw.fs.created

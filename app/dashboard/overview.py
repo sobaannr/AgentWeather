@@ -14,7 +14,7 @@ from . import theme, ui
 from .nav import PAGES
 
 
-def _health(obs, runs, mm, alerts_now) -> list[tuple[str, str, str]]:
+def _health(obs, runs, mm, alerts_now, stale) -> list[tuple[str, str, str]]:
     items = []
     if not obs.empty:
         last = obs.iloc[-1]
@@ -41,11 +41,12 @@ def _health(obs, runs, mm, alerts_now) -> list[tuple[str, str, str]]:
         if n:
             order = ["advisory", "warning", "danger"]
             worst = theme.LEVEL_STATUS[max(alerts_now["level"], key=lambda lv: order.index(lv) if lv in order else -1)]
-        items.append(("Active hazards, next 24 h", f"{n} hazard{'s' if n != 1 else ''}", worst if n else "good"))
+        items.append(("Hazards in the last run" if stale else "Active hazards, next 24 h", f"{n} hazard{'s' if n != 1 else ''}", worst if n else "good"))
     return items
 
 
-def _tiles(obs: pd.DataFrame, fc: pd.DataFrame) -> None:
+def _tiles(obs: pd.DataFrame, fc: pd.DataFrame, stale: bool) -> None:
+    when = "at last update" if stale else "now"
     last = obs.iloc[-1] if not obs.empty else None
     cols = st.columns(3) + st.columns(3)
     for col, m in zip(cols, D.PUBLIC_METRICS):
@@ -58,7 +59,7 @@ def _tiles(obs: pd.DataFrame, fc: pd.DataFrame) -> None:
         if m == "precipitation":
             total = float(fut.sum()) if len(fut) else np.nan
             chance = float(fc["rain_probability"].max()) if "rain_probability" in fc else np.nan
-            label = "Rain, next 24 h"
+            label = "Rain, last forecast" if stale else "Rain, next 24 h"
             value = D.fmt(m, total)
             desc = f"chance of rain up to {chance:.0f}%" if not np.isnan(chance) else None
             col.metric(label, value, help="Forecast total precipitation over the next 24 hours.",
@@ -66,11 +67,11 @@ def _tiles(obs: pd.DataFrame, fc: pd.DataFrame) -> None:
                        delta_color="off")
             continue
         if m == "aqi":
-            label = f"AQI now · {D.aqi_category(now_v)}" if not np.isnan(now_v) else "AQI now"
+            label = f"AQI {when} · {D.aqi_category(now_v)}" if not np.isnan(now_v) else f"AQI {when}"
         elif m == "wind_speed" and last is not None and pd.notna(last.get("wind_dir")):
-            label = f"Wind now · from {D.compass(last['wind_dir'])}"
+            label = f"Wind {when} · from {D.compass(last['wind_dir'])}"
         else:
-            label = f"{D.SHORT[m]} now"
+            label = f"{D.SHORT[m]} {when}"
         if not np.isnan(now_v) and not np.isnan(end_v):
             d = D.conv(m, end_v) - D.conv(m, now_v)
             delta = f"{d:+.{D.decimals(m)}f} in 24 h"
@@ -86,7 +87,7 @@ def _outlook(obs: pd.DataFrame, fc: pd.DataFrame) -> None:
                         subplot_titles=[D.axis_title(m) for m in metrics])
     fx = D.to_display(pd.Series(fc.index))
     hist = obs.set_index("time") if not obs.empty else pd.DataFrame()
-    now = D.to_display(D.utcnow())
+    now = D.to_display(D.clock())
     for i, m in enumerate(metrics):
         r, c = i // 2 + 1, i % 2 + 1
         if not hist.empty and m in hist:
@@ -118,6 +119,7 @@ def _outlook(obs: pd.DataFrame, fc: pd.DataFrame) -> None:
 
 
 def render() -> None:
+    stale = D.stale_since() is not None
     obs = D.observations(days=3)
     ledger = D.read("forecast_ledger", days=2)
     runs = D.read("agent_runs", days=7)
@@ -130,7 +132,7 @@ def render() -> None:
                    "Observations, 24-hour forecasts and agent output, refreshed every hour.",
                    right=f"{now_disp:%A %d %B %Y, %H:%M}<br>{D.tz_label()}")
     if obs.empty and ledger.empty:
-        ui.empty("No data in the feature store yet. The hourly pipeline fills it automatically.")
+        ui.no_data("No data in the feature store yet. The hourly pipeline fills it automatically.")
         return
 
     fc = D.forecast_wide(ledger)
@@ -138,12 +140,13 @@ def render() -> None:
     if not runs.empty:
         last_run = runs.sort_values("started_at")["run_id"].iloc[-1]
         alerts_now = alerts[alerts["run_id"] == last_run] if not alerts.empty else alerts
-    ui.health_strip(_health(obs, runs, mm, alerts_now))
-    _tiles(obs, fc)
+    ui.health_strip(_health(obs, runs, mm, alerts_now, stale))
+    _tiles(obs, fc, stale)
 
     left, right = st.columns([1.65, 1], gap="large")
     with left:
-        ui.section("Next 24 hours", "Grey: observed over the last 24 hours. Blue: latest forecast. "
+        ui.section("Last saved forecast" if stale else "Next 24 hours",
+                   "Grey: observed over the last 24 hours. Blue: latest forecast. "
                    "Hover for values; click a legend entry to hide a series.")
         if fc.empty:
             ui.empty("No forecast yet.")
@@ -162,9 +165,9 @@ def render() -> None:
                     f"<div class='aw-muted'>Published {D.to_display(rep['created_at']):%a %d %b, %H:%M} · "
                     f"trigger: {ui.esc(str(rep['trigger']).replace('_', ' '))} · "
                     f"{'LLM' if rep['source'] == 'llm' else 'template fallback'}</div>", unsafe_allow_html=True)
-        ui.section("Active alerts")
+        ui.section("Alerts from the last run" if stale else "Active alerts")
         if alerts_now is None or alerts_now.empty:
-            ui.empty("No hazards forecast for the next 24 hours.")
+            ui.empty("No hazards in the last forecast." if stale else "No hazards forecast for the next 24 hours.")
         else:
             pub = alerts_now[alerts_now["audience"] == "general_public"]
             for _, a in (pub if not pub.empty else alerts_now).head(4).iterrows():
