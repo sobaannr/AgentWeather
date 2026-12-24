@@ -8,11 +8,12 @@ import pandas as pd
 
 from . import config, sources
 from .features import build_features
-from .fusion import fuse, impute
+from .fusion import PRIORITY, fuse, impute
 from .store import get_store
 
 log = logging.getLogger(__name__)
 SRC_COLS = ["aqi_source", "weather_source"]
+AIR_COLS = ["aqi", "pm25", "pm10", "no2", "o3", "co", "so2"]
 
 
 def _write(obs: pd.DataFrame, feats: pd.DataFrame, since: pd.Timestamp | None, wait: bool = True) -> dict:
@@ -59,6 +60,20 @@ def _stored_raw(stored: pd.DataFrame) -> pd.DataFrame:
     return s.drop(columns=["imputed"], errors="ignore")
 
 
+def _prefer_better_air(stored: pd.DataFrame, fresh: pd.DataFrame) -> pd.DataFrame:
+    """Blank stored pollution values that a higher-priority source can now supply.
+
+    Runs do not fire every hour. A missed hour used to be filled from Open-Meteo for good, although its
+    AQI differs a lot from OpenWeather's, so the series jumped between two scales."""
+    rank = {name: i for i, name in enumerate(PRIORITY["aqi"])}
+    old = stored["aqi_source"].map(rank).fillna(len(rank))
+    new = fresh["aqi_source"].reindex(stored.index).map(rank).fillna(len(rank))
+    better = (new < old) & fresh["aqi"].reindex(stored.index).notna()
+    out = stored.copy()
+    out.loc[better, AIR_COLS] = float("nan")
+    return out
+
+
 def hourly() -> dict:
     """Fetch the latest hour from every source, fuse, impute, engineer features and upsert.
     Auto-backfills when the feature store is empty, and self-heals gaps (missed cron runs).
@@ -76,12 +91,13 @@ def hourly() -> dict:
 
     live = {
         "aqicn": sources.aqicn_current(),
-        "openweather": sources.openweather_current().combine_first(sources.openweather_air_current()),
+        "openweather": sources.openweather_current().combine_first(sources.openweather_air_current())
+        .combine_first(sources.openweather_air_recent(context_start)),
         "openmeteo": sources.openmeteo(context_start.date(), now.date()),
     }
     fresh = fuse(live)
     fresh = fresh[fresh.index <= now]  # never store future hours as observations
-    s = _stored_raw(stored)
+    s = _prefer_better_air(_stored_raw(stored), fresh)
     idx = fresh.index.union(s.index)
     idx = idx[idx >= context_start]
     f, s = fresh.reindex(idx), s.reindex(idx)
@@ -92,7 +108,8 @@ def hourly() -> dict:
 
     obs = impute(f)
     feats = build_features(obs)
-    write_since = min(now - pd.Timedelta(hours=48), last_ts - pd.Timedelta(hours=config.HORIZON))
+    # The whole context is saved again, less the first day, whose rolling features lack history.
+    write_since = min(context_start + pd.Timedelta(days=1), last_ts - pd.Timedelta(hours=config.HORIZON))
     summary = _write(obs, feats, since=write_since)
     latest = obs.iloc[-1]
     summary.update({"mode": "hourly", "latest_timestamp": str(obs.index[-1]),

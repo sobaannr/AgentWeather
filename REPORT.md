@@ -101,6 +101,7 @@ Each node is wrapped so a failure is logged to the failure log and the graph sti
 | AQICN and OpenWeather Current have no free history | backfill from OpenWeather air-pollution history + Open-Meteo; same code path as hourly |
 | ERA5 archive lags ~5 days | the last weeks come from Open-Meteo's forecast endpoint with explicit dates |
 | GitHub cron is best-effort (late / skipped runs) | every run re-reads 7 days of context and back-fills missing hours |
+| Hours missed by GitHub's cron were filled from Open-Meteo, whose AQI for Lahore differs a lot from OpenWeather's: 194 of the 224 hours from 11 to 21 December 2026 | missed hours are filled from OpenWeather's air-pollution history, and stored Open-Meteo pollution values are replaced once OpenWeather has them |
 | Wind direction is circular (359° ≈ 1°) | model sin/cos, recombine with `atan2`, circular MAE; one family chosen for speed + direction together |
 | Rain is mostly zero | rain probability modelled separately from mm (classifier / LSTM output / SARIMAX predictive distribution) |
 | SARIMAX 24-step forecasts from thousands of origins were slow | closed form `Z·T²³·a(t+1|t) + x'β` over the Kalman predicted states (exact, tested) |

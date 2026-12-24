@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import math
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
@@ -208,6 +209,34 @@ def openweather_air_history(start: date, end: date) -> pd.DataFrame:
         cur = chunk_end + timedelta(days=1)
     df = _hourly_frame(rows)
     return df[df.index <= utc_now_hour()]  # this endpoint also returns *forecast* hours - keep observations only
+
+
+def openweather_air_recent(start: pd.Timestamp) -> pd.DataFrame:
+    """Hourly air pollution from ``start`` until now, one request per day, fetched side by side.
+    Missed hours are filled from here so that AQI keeps coming from one source. This endpoint can
+    be very slow, so each day gets a single short attempt; a day that fails is retried by the next run."""
+    if not config.OPENWEATHER_API_KEY:
+        return _hourly_frame([])
+    now = utc_now_hour()
+
+    def one_day(day: pd.Timestamp) -> list[dict]:
+        t0 = int(day.tz_localize("UTC").timestamp())
+        try:
+            r = requests.get("https://api.openweathermap.org/data/2.5/air_pollution/history", timeout=(10, 20),
+                             params={"lat": config.LAT, "lon": config.LON, "start": t0, "end": t0 + 86399,
+                                     "appid": config.OPENWEATHER_API_KEY})
+            if r.status_code != 200:
+                raise SourceError(f"HTTP {r.status_code}")
+            return _ow_air_rows(r.json().get("list", []))
+        except Exception as e:  # noqa: BLE001 - only the type is logged: the message can contain the API key
+            log.warning("OpenWeather air history for %s failed: %s", day.date(), type(e).__name__)
+            return []
+
+    days = pd.date_range(pd.Timestamp(start).normalize(), now.normalize(), freq="D")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        rows = [row for part in pool.map(one_day, days) for row in part]
+    df = _hourly_frame(rows)
+    return df[(df.index >= start) & (df.index <= now)]
 
 
 # ====================================================================== AQICN
