@@ -11,7 +11,7 @@ news-style report, and watches for data/model drift.
 | Piece | Where it runs | Trigger |
 |---|---|---|
 | Feature pipeline (fetch → fuse → impute → features → Hopsworks) | GitHub Actions `hourly.yml` | every hour (cron) |
-| Historical backfill | same pipeline | automatically on the first run (empty feature store) or after a long outage |
+| Historical backfill | same pipeline | automatically on the first run (empty feature store) or after a long gap; never when the store is just unreachable |
 | Agents: Forecast → Alert → Report → Drift (LangGraph) | GitHub Actions `hourly.yml` | every hour, after ingestion |
 | Training (SARIMAX, Random Forest, LSTM per metric + naive baseline) + SHAP + EDA + reports | GitHub Actions `train.yml` | daily, **and** dispatched automatically by the Drift Agent |
 | Dashboard (Streamlit) | Streamlit Community Cloud | redeploys itself on every push to `main` |
@@ -90,7 +90,7 @@ hourly.yml  (cron :07 every hour)
   ├─ pipelines.training_pipeline --if-missing   (only on the very first run)
   └─ pipelines.run_agents         LangGraph: load_state → forecast → alert → [report] → drift → persist
                                    └─ drift over threshold ⇒ GitHub issue/webhook + dispatch train.yml
-train.yml   (daily 01:30 UTC, or dispatched by the Drift Agent)
+train.yml   (daily 01:30 UTC, or dispatched by the Drift Agent; skipped if the last training was under 20 h ago)
   ├─ pipelines.eda                reports/EDA.md + figures
   ├─ pipelines.training_pipeline  3 families per metric, 1 deployed per metric, vs naive baseline, promote only if better
   ├─ pipelines.agent_report       reports/agent_performance.md (alert precision, drift, LLM failures, live skill)
@@ -128,7 +128,11 @@ Streamlit Community Cloud  (on every push)  → redeploys the dashboard, which r
   deterministic template. Every LLM call (prompt, response, latency, status) is logged; failures also go
   to the failure log.
 * **Drift**: data drift = PSI of the last 7 days vs training deciles (threshold 0.25); model drift =
-  recent 24 h-ahead RMSE from the ledger ÷ validation RMSE (threshold 1.5). Retraining has a 12 h cooldown.
+  recent 24 h-ahead RMSE from the ledger ÷ validation RMSE (threshold 1.5). Scheduled and
+  drift-triggered training share a 20 h cooldown, so together they run about once a day.
+* **Storage**: GitHub Actions (Linux) saves Hopsworks tables directly as DELTA, without starting a job on the
+  Hopsworks cluster. Check it any time with the manual workflow `storage_check.yml`. Windows and macOS can read
+  these tables but not save to them.
 * **Dashboard** (`app/streamlit_app.py`): forecasts + news report, agent activity & alerts, LLM call log
   and failures, drift charts & events, forecast-vs-actual, model metrics, SHAP global/local, interactive EDA.
 

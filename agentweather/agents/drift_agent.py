@@ -81,15 +81,16 @@ def model_drift(val_rmse: dict, now: pd.Timestamp) -> list[dict]:
     return out
 
 
-def _recent_action(now: pd.Timestamp, needle: str) -> bool:
-    log_df = get_store().read("drift_log", since=now - pd.Timedelta(hours=config.RETRAIN_COOLDOWN_HOURS))
+def _recent_action(now: pd.Timestamp, needle: str, hours: float) -> bool:
+    log_df = get_store().read("drift_log", since=now - pd.Timedelta(hours=hours), strict=True)
     return (not log_df.empty) and log_df["action"].astype(str).str.contains(needle, regex=False).any()
 
 
 def _recent_retrain(now: pd.Timestamp, trained_at: str | None) -> bool:
     if trained_at and now - pd.Timestamp(trained_at) < pd.Timedelta(hours=config.RETRAIN_COOLDOWN_HOURS):
         return True
-    return _recent_action(now, "retrain_triggered")
+    return (_recent_action(now, "retrain_triggered", config.RETRAIN_COOLDOWN_HOURS)
+            or notify.training_run_since(config.RETRAIN_COOLDOWN_HOURS))
 
 
 def run(state: dict) -> dict:
@@ -108,7 +109,7 @@ def run(state: dict) -> dict:
     if drifted:
         lines = "\n".join(f"- **{c['drift_type']} drift** on `{c['metric']}`: score {c['score']:.3f} > "
                           f"{c['threshold']} ({c['detail']})" for c in drifted)
-        if _recent_action(now, "alerted_team"):
+        if _recent_action(now, "alerted_team", config.ALERT_COOLDOWN_HOURS):
             action = "team_already_alerted"  # one notification per cooldown window, not every hour
         else:
             channels = notify.alert_team(f"[AgentWeather] Drift detected in {config.CITY}",

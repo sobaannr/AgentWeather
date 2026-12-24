@@ -66,11 +66,20 @@ def load_production_bundle() -> tuple[ForecastBundle, dict] | None:
     return bundle, reg
 
 
+def hours_since_training() -> float | None:
+    """Age of the newest training run (promoted or not), or None when there has been none."""
+    runs = get_store().read("model_metrics", since=pd.Timestamp.now("UTC").tz_localize(None) - pd.Timedelta(days=7),
+                            strict=True)
+    if runs.empty:
+        return None
+    return (pd.Timestamp.now("UTC").tz_localize(None) - runs["trained_at"].max()).total_seconds() / 3600
+
+
 def run_training(reason: str = "scheduled") -> dict:
     store = get_store()
     run_id = f"train-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     trained_at = pd.Timestamp(datetime.now(timezone.utc)).tz_localize(None)
-    feats = store.read("weather_features")
+    feats = store.read("weather_features", strict=True)
     if feats.empty:
         raise RuntimeError("No features in the feature store - run the feature pipeline first")
     frame = prepare_frame(feats)

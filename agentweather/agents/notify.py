@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 
+import pandas as pd
 import requests
 
 from .. import config
@@ -18,6 +19,24 @@ def _gh_headers() -> dict:
 
 def github_available() -> bool:
     return bool(config.GITHUB_TOKEN and config.GITHUB_REPOSITORY)
+
+
+def training_run_since(hours: float) -> bool:
+    """Has GitHub started the training workflow in the last ``hours``? This does not depend on the
+    feature store, so a storage outage cannot cause a retraining storm. If GitHub cannot say,
+    assume yes: skipping one retraining is cheaper than starting many."""
+    if not github_available():
+        return False
+    since = pd.Timestamp.now("UTC") - pd.Timedelta(hours=hours)
+    try:
+        r = requests.get(f"{API}/repos/{config.GITHUB_REPOSITORY}/actions/workflows/train.yml/runs",
+                         headers=_gh_headers(), timeout=30,
+                         params={"created": f">={since:%Y-%m-%dT%H:%M:%SZ}", "per_page": 1})
+        r.raise_for_status()
+        return r.json()["total_count"] > 0
+    except Exception as e:  # noqa: BLE001
+        log.warning("Could not check recent training runs: %s", e)
+        return True
 
 
 def trigger_training(reason: str) -> bool:

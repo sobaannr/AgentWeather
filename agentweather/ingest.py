@@ -61,10 +61,11 @@ def _stored_raw(stored: pd.DataFrame) -> pd.DataFrame:
 
 def hourly() -> dict:
     """Fetch the latest hour from every source, fuse, impute, engineer features and upsert.
-    Auto-backfills when the feature store is empty, and self-heals gaps (missed cron runs)."""
+    Auto-backfills when the feature store is empty, and self-heals gaps (missed cron runs).
+    The read is strict: a store that cannot be read must stop the run, not trigger a 2-year backfill."""
     store = get_store()
     now = sources.utc_now_hour()
-    recent = store.read("weather_observations", since=now - pd.Timedelta(days=config.MIN_HISTORY_DAYS))
+    recent = store.read("weather_observations", since=now - pd.Timedelta(days=config.MIN_HISTORY_DAYS), strict=True)
     if len(recent) < config.MIN_HISTORY_DAYS * 24 * 0.5:
         log.info("Feature store has %d recent rows -> running automatic backfill", len(recent))
         return backfill()

@@ -38,8 +38,8 @@ AQICN_API_KEY = _env("AQICN_API_KEY")
 HOPSWORKS_API_KEY = _env("HOPSWORKS_API_KEY")
 HOPSWORKS_PROJECT = _env("HOPSWORKS_PROJECT")
 HOPSWORKS_HOST = _env("HOPSWORKS_HOST", "eu-west.cloud.hopsworks.ai")  # Hopsworks Serverless cluster of this project
-# Table format for new feature groups. ICEBERG works on Windows, macOS and Linux clients
-# (DELTA needs a Linux-only library, HUDI needs a server-side Spark job per insert).
+# Table format when saving from Windows or macOS, where every insert starts a job on the Hopsworks
+# cluster. On Linux (GitHub Actions) tables are DELTA and are saved directly, see store.py.
 HOPSWORKS_TABLE_FORMAT = _env("HOPSWORKS_TABLE_FORMAT", "ICEBERG")
 GROQ_API_KEY = _env("GROQ_API_KEY")
 GROQ_MODELS = [m.strip() for m in _env("GROQ_MODELS", "openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b").split(",") if m.strip()]
@@ -65,7 +65,8 @@ MODEL_NAME = "agentweather_bundle"
 PSI_THRESHOLD = float(_env("PSI_THRESHOLD", "0.25"))
 MODEL_DRIFT_RATIO = float(_env("MODEL_DRIFT_RATIO", "1.5"))
 DRIFT_WINDOW_HOURS = 7 * 24
-RETRAIN_COOLDOWN_HOURS = 12
+RETRAIN_COOLDOWN_HOURS = 20    # shared by drift and the daily schedule: about one training run a day
+ALERT_COOLDOWN_HOURS = 12      # one drift notification per window
 
 # ---------------------------------------------------------------- report
 REPORT_EVERY_HOURS = 24

@@ -90,7 +90,7 @@ Each node is wrapped so a failure is logged to the failure log and the graph sti
 * **Drift Agent** — PSI data drift (last 7 days vs the same calendar month of the training data,
   threshold 0.25) and model drift (ledger RMSE over last 72 h ÷ validation RMSE, threshold 1.5).
   On drift: GitHub issue (or webhook) at most once per 12 h; workflow-dispatch of `train.yml` when there
-  is model drift or data drift on ≥ 2 features (12 h cooldown); every check is logged to `drift_log`.
+  is model drift or data drift on ≥ 2 features (20 h cooldown shared with the daily training); every check is logged to `drift_log`.
 * **LLM fallbacks:** Groq `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b` → any other available Groq chat model (auto-discovered, so retired models never break the agents) → template. Every attempt is
   logged (prompt, response, latency, status).
 
@@ -107,8 +107,9 @@ Each node is wrapped so a failure is logged to the failure log and the graph sti
 | Comparing models trained at different times is unfair | re-score production on the new validation window; never refit on validation |
 | Random Forest lost to persistence on temperature (trees cannot extrapolate to a new season) | **residual learning**: tabular models and the LSTM predict the 24 h *change* relative to persistence; a flag stored on each fitted model keeps older registered bundles scoring correctly |
 | PSI against a whole year flags every season change as drift | data drift compares the live week with the **same calendar month** of the training data (falls back to all training data if that month is missing) |
-| Hourly drift checks would notify/retrain every hour | team notified once per 12 h; retraining only for model drift or data drift on ≥ 2 features, with a 12 h cooldown |
-| Hopsworks writes are asynchronous | features are written with `wait_for_job` before the agents read them; logs are written async |
+| Hourly drift checks would notify/retrain every hour | team notified once per 12 h; retraining only for model drift or data drift on ≥ 2 features, at most about once a day together with the scheduled training |
+| Hopsworks froze the project on 20 December 2026 (compute quota set to 0), after about 260 Spark save jobs and 33 training runs in 9 days | tables are saved directly as DELTA from GitHub Actions, so a save starts no cluster job; training limited to about once a day; the retraining limit also checks GitHub's own run history, so it still holds when the store is down |
+| A failed read looked like an empty store, which would start a 2-year backfill or a retraining | reads that decide on a backfill or training are strict: an unreachable store stops the run |
 | Offline upserts can return duplicates | every row has `updated_at`; reads de-duplicate on the primary key |
 | Hopsworks schema mismatches (int vs float) | all numerics cast to float64 before every insert |
 | LLM rate limits / outages | model fallback chain + templates; failures logged and shown on the dashboard |

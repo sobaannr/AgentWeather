@@ -4,9 +4,21 @@ Parquet fallback (used for tests and when no Hopsworks key is configured).
 All feature groups are declared in ``FEATURE_GROUPS`` so names / keys live in one place.
 Every row written gets an ``updated_at`` column; reads de-duplicate on the primary key
 keeping the newest ``updated_at`` (makes upserts safe on any backend).
+
+Hopsworks tables exist in two versions:
+
+* version 2 (DELTA) - written straight to storage by this process. No job runs on the
+  Hopsworks cluster, so a save uses none of the free tier's compute. Needs the Linux-only
+  ``deltalake`` package, which is what GitHub Actions has.
+* version 1 (ICEBERG) - the original tables, where every insert starts a Spark job on the
+  cluster. Still used for reading until a table has been copied to version 2, and for
+  writing from Windows / macOS while no version 2 exists.
+
+The first save from Linux copies the version 1 history into version 2.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import logging
 import shutil
@@ -19,6 +31,12 @@ import pandas as pd
 from . import config
 
 log = logging.getLogger(__name__)
+JOB_VERSION, DIRECT_VERSION = 1, 2
+
+
+class StoreReadError(RuntimeError):
+    """A table exists but could not be read. Raised only for ``strict`` reads, so callers
+    never mistake "the store is unreachable" for "the store is empty"."""
 
 
 @dataclass(frozen=True)
@@ -110,7 +128,8 @@ class LocalStore:
             new = _normalise_read(new, name)
         new.to_parquet(p, index=False)
 
-    def read(self, name: str, since: pd.Timestamp | None = None, time_col: str | None = None) -> pd.DataFrame:
+    def read(self, name: str, since: pd.Timestamp | None = None, time_col: str | None = None,
+             strict: bool = False) -> pd.DataFrame:
         p = self._path(name)
         if not p.exists():
             return pd.DataFrame()
@@ -164,15 +183,52 @@ class HopsworksStore:
         return self._mr
 
     def _get_fg(self, name: str):
+        """The table to use: version 2 when it exists, else version 1, else None."""
         if name in self._fgs:
             return self._fgs[name]
-        try:
-            fg = self.fs.get_feature_group(name, version=1)
-        except Exception:  # noqa: BLE001 - raises when it does not exist
-            fg = None
+        fg = self._lookup(name, DIRECT_VERSION)
         if fg is not None:
             self._fgs[name] = fg
-        return fg
+            return fg
+        # Not cached: a long-running reader (the dashboard) must notice when version 2 appears.
+        return self._lookup(name, JOB_VERSION)
+
+    def _lookup(self, name: str, version: int):
+        try:
+            return self.fs.get_feature_group(name, version=version)
+        except Exception as e:  # noqa: BLE001 - raises when it does not exist
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            if status is not None and status not in (400, 404):
+                raise StoreReadError(f"Could not look up {name} v{version}: HTTP {status}") from e
+            return None
+
+    @staticmethod
+    def _can_write_direct() -> bool:
+        return importlib.util.find_spec("deltalake") is not None
+
+    def _create_direct(self, name: str, data: pd.DataFrame) -> None:
+        """Create version 2 holding the version 1 history plus ``data``, in one commit."""
+        spec = FEATURE_GROUPS[name]
+        old = self._lookup(name, JOB_VERSION)
+        if old is not None:
+            history = self._read_fg(old, name)  # raises when unreadable: never start without the history
+            log.info("Copying %d rows of %s to the direct-write table", len(history), name)
+            if not history.empty:
+                both = pd.concat([history, data], ignore_index=True).drop(columns=["updated_at"], errors="ignore")
+                data = _prepare(both.drop_duplicates(list(spec.primary_key), keep="last"))
+        fg = self.fs.create_feature_group(
+            name=name, version=DIRECT_VERSION, primary_key=list(spec.primary_key), event_time=spec.event_time,
+            description=spec.description, online_enabled=False, stream=False,
+            time_travel_format="DELTA", statistics_config=False)
+        try:
+            fg.insert(data.reset_index(drop=True))
+        except Exception:
+            # Do not leave an empty version 2 behind: it would hide the version 1 history.
+            half_made = self._lookup(name, DIRECT_VERSION)
+            if half_made is not None:
+                half_made.delete()
+            raise
+        self._fgs[name] = fg
 
     def _no_stats(self, fg) -> None:
         """Turn off automatic statistics: each insert would otherwise start a second Spark job,
@@ -197,19 +253,34 @@ class HopsworksStore:
         spec = FEATURE_GROUPS[name]
         data = _prepare(df)
         fg = self._get_fg(name)
+        if fg is not None and fg.version == DIRECT_VERSION:
+            if not self._can_write_direct():
+                raise RuntimeError(f"{name} is saved directly, which needs Linux (the deltalake package). "
+                                   "Run this pipeline from GitHub Actions instead.")
+            fg.insert(data)
+            return
+        if self._can_write_direct():
+            self._create_direct(name, data)
+            return
         if fg is None:
             fg = self.fs.get_or_create_feature_group(
-                name=name, version=1, primary_key=list(spec.primary_key), event_time=spec.event_time,
+                name=name, version=JOB_VERSION, primary_key=list(spec.primary_key), event_time=spec.event_time,
                 description=spec.description, online_enabled=False,
                 time_travel_format=config.HOPSWORKS_TABLE_FORMAT, statistics_config=False)
-            self._fgs[name] = fg
         self._no_stats(fg)
         # Always wait: every insert starts a materialization job on the Hopsworks cluster, and the
         # free tier's CPU quota (6 cores) rejects jobs when several are launched at once. Waiting
         # runs them one after another. `wait` is kept for API compatibility with LocalStore.
         fg.insert(data, write_options={"wait_for_job": True})
 
-    def read(self, name: str, since: pd.Timestamp | None = None, time_col: str | None = None) -> pd.DataFrame:
+    @staticmethod
+    def _read_fg(fg, name: str) -> pd.DataFrame:
+        return _normalise_read(fg.read(), name)
+
+    def read(self, name: str, since: pd.Timestamp | None = None, time_col: str | None = None,
+             strict: bool = False) -> pd.DataFrame:
+        """Rows of a table (empty when it does not exist). With ``strict``, a table that exists
+        but cannot be read raises StoreReadError instead of looking empty."""
         fg = self._get_fg(name)
         if fg is None:
             return pd.DataFrame()
@@ -220,6 +291,8 @@ class HopsworksStore:
             else:
                 df = fg.read()
         except Exception as e:  # noqa: BLE001 - e.g. FG exists but has no committed data yet
+            if strict:
+                raise StoreReadError(f"Could not read {name}: {e}") from e
             log.warning("Reading %s failed: %s", name, e)
             return pd.DataFrame()
         df = _normalise_read(df, name)
@@ -236,8 +309,12 @@ class HopsworksStore:
     def latest_model(self) -> tuple[Path, dict] | None:
         try:
             models = self.mr.get_models(config.MODEL_NAME)
-        except Exception:  # noqa: BLE001
-            return None
+        except Exception as e:  # noqa: BLE001
+            # Only "not found" means there is no model. Anything else must not look like a
+            # first run, which would retrain and promote whatever comes out.
+            if getattr(getattr(e, "response", None), "status_code", None) == 404:
+                return None
+            raise StoreReadError(f"Could not read the model registry: {e}") from e
         if not models:
             return None
         m = max(models, key=lambda x: x.version)
