@@ -10,6 +10,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from agentweather import config  # noqa: E402
+from agentweather.agents.history import recover_reports, retrain_count, run_outcomes  # noqa: E402
 from agentweather.agents.rules import heat_index_c  # noqa: E402
 from agentweather.store import get_store  # noqa: E402
 
@@ -48,6 +49,10 @@ def verify_alerts(alerts: pd.DataFrame, obs: pd.DataFrame) -> pd.DataFrame:
 
 def main() -> None:
     store = get_store()
+    try:
+        recover_reports(store)
+    except Exception as e:  # noqa: BLE001 - the performance report must not depend on this
+        print(f"Could not recover unsaved weather reports: {type(e).__name__}: {e}")
     since = pd.Timestamp(datetime.now(timezone.utc)).tz_localize(None) - pd.Timedelta(days=DAYS)
     runs, alerts = store.read("agent_runs", since=since), store.read("weather_alerts", since=since)
     calls, fails = store.read("agent_call_log", since=since), store.read("agent_failure_log", since=since)
@@ -60,9 +65,10 @@ def main() -> None:
     if runs.empty:
         md += ["No runs yet.", ""]
     else:
-        md += [f"- Runs: {len(runs)}; successful: {(runs['status'] == 'ok').mean():.1%}; "
-               f"median duration {runs['duration_s'].median():.1f}s",
-               f"- Reports published: {int(runs['report_generated'].sum())} "
+        started, ok_runs = run_outcomes(runs, ledger, pd.Timestamp(datetime.now(timezone.utc)).tz_localize(None))
+        md += [f"- Runs: {started} started, {ok_runs} finished without errors ({ok_runs / started:.1%}), "
+               f"{started - len(runs)} broke off before the end; median duration {runs['duration_s'].median():.1f}s",
+               f"- Reports published: {len(reports)} "
                f"({len(reports[reports['trigger'] == 'new_alert']) if not reports.empty else 0} triggered by new alerts)", ""]
 
     md += ["## Alert quality", ""]
@@ -85,9 +91,9 @@ def main() -> None:
         md += ["No drift checks logged.", ""]
     else:
         ev = drift[drift["drift_detected"] > 0]
-        md += [f"- Checks: {len(drift)}; drift events: {len(ev)} "
+        md += [f"- Checks (one per metric and run): {len(drift)}; drift events: {len(ev)} "
                f"(data {int((ev['drift_type'] == 'data').sum())}, model {int((ev['drift_type'] == 'model').sum())})",
-               f"- Retraining runs triggered: {int(ev['action'].str.contains('retrain_triggered').sum())}"]
+               f"- Retraining runs triggered: {retrain_count(drift)}"]
         for (t, m), g in drift.groupby(["drift_type", "metric"]):
             md.append(f"  - {t}/{m}: latest score {g.sort_values('timestamp')['score'].iloc[-1]:.3f} "
                       f"(threshold {g['threshold'].iloc[0]}), max {g['score'].max():.3f}")

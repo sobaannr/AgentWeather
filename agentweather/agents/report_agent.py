@@ -56,6 +56,14 @@ def _template(city: str, s: dict, alerts: list[dict], current: dict) -> tuple[st
     return headline, "\n\n".join(body)
 
 
+def split_text(text: str | None) -> tuple[str, str] | None:
+    """(headline, body) of an LLM answer, or None when it is too short to be a report."""
+    if not text or len(text.split()) < 60:
+        return None
+    parts = text.strip().split("\n", 1)
+    return parts[0].strip("# *").strip(), parts[1].strip() if len(parts) > 1 else ""
+
+
 def run(state: dict) -> dict:
     from ..llm import chat
 
@@ -74,11 +82,9 @@ def run(state: dict) -> dict:
             "Write today's weather report. Mention air quality, temperature, rain, humidity, UV and wind, "
             "and give practical advice if there are alerts.")
     text = chat(system, user, agent="report_agent", logger=state["logger"], max_tokens=700, temperature=0.6)
-    source = "llm"
-    if text and len(text.split()) >= 60:
-        parts = text.strip().split("\n", 1)
-        headline = parts[0].strip("# *").strip()
-        body = parts[1].strip() if len(parts) > 1 else ""
+    source, written = "llm", split_text(text)
+    if written:
+        headline, body = written
     else:
         headline, body = _template(config.CITY, s, alerts, state.get("current", {}))
         source = "template"

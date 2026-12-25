@@ -5,6 +5,8 @@ Live numbers are regenerated automatically every day by CI and committed to `rep
 [`reports/agent_performance.md`](reports/agent_performance.md) (alert quality, drift, LLM failures, live skill),
 [`reports/EDA.md`](reports/EDA.md) (exploratory analysis). This document explains the design decisions.
 
+**Live dashboard:** https://agentweather-lahore.streamlit.app
+
 ## 1. Data sources
 
 | Source | Used for | Notes |
@@ -112,6 +114,8 @@ Each node is wrapped so a failure is logged to the failure log and the graph sti
 | Hourly drift checks would notify/retrain every hour | team notified once per 12 h; retraining only for model drift or data drift on ≥ 2 features, at most about once a day together with the scheduled training |
 | Hopsworks froze the project on 20 December 2026 (compute quota set to 0), after about 260 Spark save jobs and 33 training runs in 9 days | tables are saved directly as DELTA from GitHub Actions, so a save starts no cluster job; training limited to about once a day; the retraining limit also checks GitHub's own run history, so it still holds when the store is down |
 | A failed read looked like an empty store, which would start a 2-year backfill or a retraining | reads that decide on a backfill or training are strict: an unreachable store stops the run |
+| Seven weather reports were written but never stored: Hopsworks skipped a save job, without an error, while the previous job of that table was still busy | saves no longer use jobs; the daily job restores any report that is in the LLM call log but not in the reports table |
+| The number of retraining runs was overstated (63 instead of 11, one per drifting metric), and runs that broke off were missing from the success rate | both are now counted once per run, and the Forecast Ledger shows which runs had started |
 | Offline upserts can return duplicates | every row has `updated_at`; reads de-duplicate on the primary key |
 | Hopsworks schema mismatches (int vs float) | all numerics cast to float64 before every insert |
 | LLM rate limits / outages | model fallback chain + templates; failures logged and shown on the dashboard |
@@ -120,7 +124,50 @@ Each node is wrapped so a failure is logged to the failure log and the graph sti
 
 ## 7. Agent performance
 
-See [`reports/agent_performance.md`](reports/agent_performance.md), regenerated daily:
-alert counts by level, LLM-vs-template share, **alert precision** (did the observed values cross the
-threshold inside the alert window?), drift checks/events/retrains, LLM success rate, latency and failure
-reasons, and live 24 h-ahead forecast skill per metric.
+Figures below cover 11 to 25 December 2026. The same figures are recalculated after every daily training job in
+[`reports/agent_performance.md`](reports/agent_performance.md) and shown live on the dashboard.
+
+**Agent runs.** 40 runs started and 35 finished without errors (87.5 %). Two broke off on the setup day,
+11 December, and three on 14 and 17 December, when save jobs on the Hopsworks cluster hung or failed. Saving no longer
+uses cluster jobs. From 21 to 24 December no run got as far as the agents, because Hopsworks had frozen the project.
+
+**Alert quality.** An alert counts as correct when the observed values crossed its threshold inside its time window
+(with 2 hours of tolerance).
+
+| Alert | Finished alert windows | Correct |
+|---|---|---|
+| Very unhealthy or hazardous air (danger) | 29 | 26 (90 %) |
+| Very humid air (advisory) | 15 | 5 (33 %) |
+| Very dry air (advisory) | 2 | 0 |
+| **All** | **46** | **31 (67 %)** |
+
+The air-quality alerts are reliable, but December air in Lahore is above that threshold on most days, so this is also the
+easier case. The humidity advisories are weak: the forecast often comes close to the 90 % threshold without the
+observation reaching it. This measures false alarms only, not hazards that no alert announced. All 131 alert messages
+were worded by the LLM; the template fallback was not needed.
+
+**Weather reports.** The Report Agent wrote 11 reports. Seven of them were at first not stored, because the old saving
+method dropped a save without an error when the job of that table was still busy. They were restored from the LLM
+call log, which keeps every response in full.
+
+**Drift detection.** 424 checks (one per metric and run) gave 193 drift events: 178 for data drift and 15 for model
+drift. PM2.5, AQI and pressure drifted the most. Part of the AQI drift comes from the mixed AQI sources
+described in section 6. Drift is reported to the team as a GitHub issue. It triggered 11 extra training runs; the
+cooldown blocked the other requests.
+
+**LLM call failures.** 47 calls, none failed; median latency 0.8 s. The fallback chain (other models, then a template)
+and the failure log have therefore not been needed in production yet.
+
+**Live forecasts, 24 hours ahead.**
+
+| Metric | Verified hours | MAE | RMSE | Bias |
+|---|---|---|---|---|
+| AQI | 263 | 70.83 | 83.78 | +41.91 |
+| Temperature (°C) | 263 | 1.24 | 1.67 | -0.28 |
+| Precipitation (mm) | 263 | 0.11 | 0.54 | -0.04 |
+| Humidity (%) | 263 | 5.18 | 8.57 | -1.02 |
+| UV index | 263 | 0.10 | 0.24 | +0.03 |
+| Wind speed (m/s) | 263 | 0.53 | 0.67 | -0.13 |
+
+AQI is the weakest forecast. It is too high on average, mainly because most hours from 11 to 21 December were
+observed with Open-Meteo, whose AQI for Lahore is much lower than the OpenWeather values the model was trained on.

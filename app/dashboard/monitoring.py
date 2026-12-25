@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from agentweather import config
+from agentweather.agents.history import retrain_count
 
 from . import data as D
 from . import theme, ui
@@ -24,8 +25,8 @@ def _drift(drift: pd.DataFrame) -> None:
     t[1].metric("Checks over threshold", f"{len(ev)}", border=True)
     now_rows = data.sort_values("timestamp").drop_duplicates("metric", keep="last")
     t[2].metric("Features drifting now", f"{int((now_rows['drift_detected'] > 0).sum())}", border=True)
-    t[3].metric("Retraining triggered", f"{int(ev['action'].astype(str).str.contains('retrain_triggered').sum())}",
-                border=True)
+    t[3].metric("Retraining triggered", f"{retrain_count(drift)}", border=True,
+                help="Training runs requested by the Drift Agent in this period.")
 
     if not data.empty:
         a, b = st.columns([1, 1.35], gap="large")

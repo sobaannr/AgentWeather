@@ -97,13 +97,13 @@ METRIC_TARGETS = {
 }
 UNITS = {
     "aqi": "US AQI",
-    "temperature": "Ã‚Â°C",
+    "temperature": "°C",
     "precipitation": "mm/h",
     "rain": "probability",
     "humidity": "%",
     "uv_index": "UV index",
     "wind_speed": "m/s",
-    "wind_dir": "Ã‚Â° (from)",
+    "wind_dir": "° (from)",
 }
 # Raw observation columns kept in the observation feature group.
 OBS_COLUMNS = [

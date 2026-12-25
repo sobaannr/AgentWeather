@@ -6,6 +6,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from agentweather.agents.history import run_outcomes
+
 from . import data as D
 from . import theme, ui
 
@@ -28,13 +30,15 @@ def render() -> None:
     runs = D.read("agent_runs", days=days)
     calls = D.read("agent_call_log", days=days)
     fails = D.read("agent_failure_log", days=max(days, 14))
+    started, ok_runs = run_outcomes(runs, D.read("forecast_ledger", days=days), D.clock())
     aud_keys = [AUDIENCES[a] for a in (auds or [])]
     lv_keys = list(levels or [])
 
     # ---------------------------------------------------------------- tiles
     t = st.columns(6)
-    t[0].metric("Agent runs", f"{len(runs)}", border=True)
-    t[1].metric("Successful runs", f"{(runs['status'] == 'ok').mean():.0%}" if len(runs) else "-", border=True)
+    t[0].metric("Agent runs", f"{started}", border=True, help="Runs that started in this period.")
+    t[1].metric("Successful runs", f"{ok_runs / started:.0%}" if started else "-", border=True,
+                help="Runs that finished without errors. Runs that broke off count as failed.")
     t[2].metric("Median run time", f"{runs['duration_s'].median():.0f} s" if len(runs) else "-", border=True)
     t[3].metric("LLM calls", f"{len(calls)}", border=True)
     t[4].metric("LLM success rate", f"{(calls['status'] == 'ok').mean():.0%}" if len(calls) else "-", border=True)
