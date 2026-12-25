@@ -45,9 +45,13 @@ def test_fusion_priority_and_imputation():
     a.loc[a.index[5:8], "temperature"] = np.nan  # primary missing -> filled from fallback
     a.loc[a.index[10:12], "aqi"] = np.nan
     b.loc[b.index[10:12], "aqi"] = np.nan  # missing everywhere -> interpolated
-    fused = fuse({"openweather": a, "openmeteo": b})
-    assert (fused["temperature"].iloc[5:8] > 900).all()
-    assert fused["weather_source"].iloc[5] == "openmeteo"
+    air = ["aqi", "pm25", "pm10", "no2", "o3", "co", "so2"]
+    ow, om = b.copy(), a.copy()  # weather: Open-Meteo first; pollution: OpenWeather first
+    ow[air], om[air] = a[air], b[air]
+    fused = fuse({"openweather": ow, "openmeteo": om})
+    assert (fused["temperature"].iloc[5:8] > 900).all() and (fused["temperature"].iloc[8:] < 900).all()
+    assert fused["weather_source"].iloc[5] == "openweather" and fused["weather_source"].iloc[8] == "openmeteo"
+    assert (fused["aqi"].drop(fused.index[10:12]) < 900).all() and fused["aqi_source"].iloc[0] == "openweather"
     out = impute(fused.drop(index=fused.index[30]))  # a whole missing hour
     assert out["aqi"].notna().all() and len(out) == 72
     assert "aqi" in out["imputed"].iloc[10]

@@ -1,4 +1,4 @@
-"""Hourly ingestion keeps AQI on one source when runs are missed."""
+"""Hourly ingestion keeps AQI and weather on one source each when runs are missed or an API is down."""
 import types
 
 import numpy as np
@@ -67,9 +67,11 @@ def test_open_meteo_still_covers_an_openweather_outage(run):
 
 def test_better_stored_values_are_never_replaced():
     idx = pd.date_range(NOW, periods=2, freq="h")
-    stored = frame(idx, 250).assign(aqi_source=["aqicn", "openweather"])
-    fresh = frame(idx, 100).assign(aqi_source=["openweather", "openmeteo"])
-    assert (ingest._prefer_better_air(stored, fresh)["aqi"] == 250).all()
+    stored = frame(idx, 250).assign(aqi_source=["aqicn", "openweather"], weather_source="openmeteo")
+    fresh = frame(idx, 100).assign(aqi_source=["openweather", "openmeteo"], weather_source="openweather")
+    fresh["temperature"] = 9.0
+    out = ingest._prefer_better_source(stored, fresh)
+    assert (out["aqi"] == 250).all() and (out["temperature"] == 5.0).all()
 
 
 def test_recent_air_survives_failing_days_without_leaking_the_key(monkeypatch, caplog):
@@ -87,3 +89,61 @@ def test_recent_air_survives_failing_days_without_leaking_the_key(monkeypatch, c
     days = {str(d) for d in out.index.date}
     assert days == {"2026-12-18", "2026-12-20"} and out.index.max() == NOW
     assert out["aqi"].notna().all() and "SECRET" not in caplog.text
+
+
+@pytest.fixture
+def run_weather(monkeypatch):
+    """Run hourly() on 25 stored days in which some hours came from OpenWeather (9.0 instead of 5.0)."""
+    def go(openmeteo_works, fallback_hours):
+        idx = pd.date_range(NOW - pd.Timedelta(days=25), NOW - pd.Timedelta(hours=2), freq="h")
+        stored = frame(idx, 250).assign(aqi_source="openweather", weather_source="openmeteo", imputed="")
+        stored.loc[fallback_hours, ingest.WEATHER_COLS] = 9.0
+        stored.loc[fallback_hours, "weather_source"] = "openweather"
+        saved, asked = {}, []
+
+        class Store:
+            def read(self, name, since=None, **k):
+                df = stored.reset_index()
+                return df[df["timestamp"] >= since].reset_index(drop=True)
+
+            def insert(self, name, df, wait=True):
+                saved[name] = df.set_index("timestamp")
+
+        def recent_air(start):
+            asked.append(start)
+            return sources._hourly_frame([])
+        monkeypatch.setattr(ingest, "get_store", lambda: Store())
+        monkeypatch.setattr(sources, "utc_now_hour", lambda: NOW)
+        monkeypatch.setattr(sources, "aqicn_current", lambda: sources._hourly_frame([]))
+        monkeypatch.setattr(sources, "openweather_current", lambda: frame([NOW], 260) + 4)
+        monkeypatch.setattr(sources, "openweather_air_current", lambda: frame([NOW], 260, weather=False))
+        monkeypatch.setattr(sources, "openweather_air_recent", recent_air)
+        monkeypatch.setattr(sources, "openmeteo", lambda a, b: frame(pd.date_range(a, NOW, freq="h"), 171)
+                            if openmeteo_works else sources._hourly_frame([]))
+        ingest.hourly()
+        return saved["weather_observations"], saved["weather_features"], asked
+    return go
+
+
+def test_weather_saved_from_the_fallback_is_replaced(run_weather):
+    old = [NOW - pd.Timedelta(days=14, hours=3), NOW - pd.Timedelta(days=1)]
+    obs, feats, asked = run_weather(True, old)
+    assert (obs["temperature"] == 5.0).all() and (obs["humidity"] == 5.0).all()
+    assert set(obs["weather_source"]) == {"openmeteo"}
+    assert (obs["aqi"].drop([NOW, NOW - pd.Timedelta(hours=1)]) == 250).all()  # stored AQI is left alone
+    assert obs.index.max() == NOW and old[0] in obs.index
+    assert old[0] - pd.Timedelta(hours=24) in feats.index  # the row whose 24 h target was that hour
+    assert asked == [NOW - pd.Timedelta(days=7)]  # the slow air history is not asked for more days
+
+
+def test_weather_falls_back_to_openweather_and_keeps_stored_hours(run_weather):
+    old = [NOW - pd.Timedelta(days=1)]
+    obs, _, _ = run_weather(False, old)
+    assert obs.loc[NOW, "weather_source"] == "openweather" and obs.loc[NOW, "temperature"] == 9.0
+    assert obs.loc[old[0], "temperature"] == 9.0 and obs.loc[NOW - pd.Timedelta(days=2), "temperature"] == 5.0
+    assert obs[config.OBS_COLUMNS].notna().all().all()
+
+
+def test_a_normal_run_still_covers_seven_days(run_weather):
+    obs, _, _ = run_weather(True, [])
+    assert obs.index.min() == NOW - pd.Timedelta(days=6)

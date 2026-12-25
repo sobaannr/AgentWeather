@@ -10,7 +10,7 @@ news-style report, and watches for data/model drift.
 
 | Piece | Where it runs | Trigger |
 |---|---|---|
-| Feature pipeline (fetch → fuse → impute → features → Hopsworks) | GitHub Actions `hourly.yml` | every hour (cron) |
+| Feature pipeline (fetch → fuse → impute → features → Hopsworks) | GitHub Actions `hourly.yml` | once per hour, with four start times because GitHub skips some |
 | Historical backfill | same pipeline | automatically on the first run (empty feature store) or after a long gap; never when the store is just unreachable |
 | Agents: Forecast → Alert → Report → Drift (LangGraph) | GitHub Actions `hourly.yml` | every hour, after ingestion |
 | Training (SARIMAX, Random Forest, LSTM per metric + naive baseline) + SHAP + EDA + reports | GitHub Actions `train.yml` | daily, **and** dispatched automatically by the Drift Agent |
@@ -84,7 +84,7 @@ and (optional) variables `CITY, CITY_LAT, CITY_LON, CITY_TZ, DASHBOARD_URL`, the
 ## 2. What happens automatically
 
 ```
-hourly.yml  (cron :07 every hour)
+hourly.yml  (cron :07, :22, :37, :52; ends at once if this hour already succeeded)
   ├─ pipelines.feature_pipeline   OpenWeather + AQICN + Open-Meteo → fuse → impute → features → Hopsworks
   │                               (empty store ⇒ automatic 2-year backfill; missed hours ⇒ self-healing refill)
   ├─ pipelines.training_pipeline --if-missing   (only on the very first run)
@@ -103,7 +103,7 @@ Streamlit Community Cloud  (on every push)  → redeploys the dashboard, which r
 * **Sources & fusion** (`agentweather/sources.py`, `fusion.py`): OpenWeather (current weather, air
   pollution current + history), AQICN (station AQI), Open-Meteo (weather archive/forecast, air quality,
   UV; no key). Column-wise **source priority**: AQI = AQICN › OpenWeather (PM→US-EPA AQI) › Open-Meteo;
-  weather = OpenWeather › Open-Meteo; UV = Open-Meteo. The winning source is stored per row.
+  weather = Open-Meteo › OpenWeather; UV = Open-Meteo. The winning source is stored per row.
 * **Imputation** (documented in `fusion.py`): fallback source → precipitation gaps = 0 → ≤6 h gaps
   time-interpolated (wind direction via sin/cos) → longer gaps hour-of-day median → ffill/bfill.
   Every row records which columns were imputed.

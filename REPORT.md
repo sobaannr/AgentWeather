@@ -9,7 +9,7 @@ Live numbers are regenerated automatically every day by CI and committed to `rep
 
 | Source | Used for | Notes |
 |---|---|---|
-| **OpenWeather** Current Weather | live temperature, humidity, pressure, wind, rain (1 h), clouds | free key; priority source for weather |
+| **OpenWeather** Current Weather | live temperature, humidity, pressure, wind, rain (1 h), clouds | free key; fallback source for weather |
 | **OpenWeather** Air Pollution (current + history since Nov 2020) | PM2.5, PM10, NO₂, O₃, CO, SO₂ → US-EPA AQI | history makes the backfill AQI consistent with live data |
 | **AQICN** feed (`geo:lat;lon`) | live station AQI | priority source for AQI; readings older than 3 h, or from a station more than `AQICN_MAX_KM` (25 km) away, are rejected. In Dec 2026 no Lahore station was live on AQICN (the nearest, Amritsar, is 50 km away and across a border), so AQI currently comes from OpenWeather. Set `AQICN_STATION` to a station id when one comes back online. |
 | **Open-Meteo** archive (ERA5), forecast (`past_days`), air-quality | full-history weather, UV index, AQ fallback | no key; the only free source of hourly history for weather and UV |
@@ -21,7 +21,7 @@ history + Open-Meteo, and the **hourly** run uses all three with source priority
 ## 2. Fusion and imputation
 
 * **Fusion — source priority, per column.** AQI: AQICN › OpenWeather (PM→EPA AQI, 2024 breakpoints) ›
-  Open-Meteo US AQI. Pollutants and weather: OpenWeather › Open-Meteo. UV: Open-Meteo. The winning
+  Open-Meteo US AQI. Pollutants: OpenWeather › Open-Meteo. Weather: Open-Meteo › OpenWeather. UV: Open-Meteo. The winning
   source is stored in `aqi_source` / `weather_source` so the mix is auditable (dashboard EDA tab).
 * **Imputation** (in order): (1) the fallback source fills API downtime; (2) precipitation gaps → 0 mm;
   (3) gaps ≤ 6 h → time interpolation (wind direction via sin/cos to handle 359°→1°); (4) longer gaps →
@@ -100,7 +100,8 @@ Each node is wrapped so a failure is logged to the failure log and the graph sti
 |---|---|
 | AQICN and OpenWeather Current have no free history | backfill from OpenWeather air-pollution history + Open-Meteo; same code path as hourly |
 | ERA5 archive lags ~5 days | the last weeks come from Open-Meteo's forecast endpoint with explicit dates |
-| GitHub cron is best-effort (late / skipped runs) | every run re-reads 7 days of context and back-fills missing hours |
+| GitHub cron is best-effort (late / skipped runs) | four start times per hour, where a run ends at once if the hour is already done; every run re-reads 7 days of context and back-fills missing hours |
+| Live weather came from OpenWeather but the training history from Open-Meteo. The two differed by up to 4 °C and 72 points of humidity on the 35 hours concerned, and forecasts copied the jumps | Open-Meteo is the main weather source and OpenWeather the fallback; hours stored from the fallback are replaced once Open-Meteo has them |
 | Hours missed by GitHub's cron were filled from Open-Meteo, whose AQI for Lahore differs a lot from OpenWeather's: 194 of the 224 hours from 11 to 21 December 2026 | missed hours are filled from OpenWeather's air-pollution history, and stored Open-Meteo pollution values are replaced once OpenWeather has them |
 | Wind direction is circular (359° ≈ 1°) | model sin/cos, recombine with `atan2`, circular MAE; one family chosen for speed + direction together |
 | Rain is mostly zero | rain probability modelled separately from mm (classifier / LSTM output / SARIMAX predictive distribution) |

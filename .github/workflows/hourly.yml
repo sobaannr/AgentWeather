@@ -2,7 +2,9 @@ name: hourly-feature-and-agents
 
 on:
   schedule:
-    - cron: "7 * * * *"        # every hour (minute 7 avoids the top-of-hour rush on GitHub)
+    # GitHub starts only some of the scheduled runs, so each hour gets four chances. The check job
+    # below ends the extra ones within seconds once a run of the same hour has succeeded.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -33,7 +35,30 @@ env:
   AW_STORE: hopsworks
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.hour.outputs.needed }}
+    steps:
+      - name: Is this hour already done?
+        id: hour
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          needed=true
+          if [ "$EVENT" = "schedule" ]; then
+            hour=$(date -u +%Y-%m-%dT%H:00:00Z)
+            finished=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/hourly.yml/runs" \
+              -f status=success -f "created=>=$hour" --jq .total_count) || finished=0   # when unsure, run
+            echo "Successful runs since $hour: $finished"
+            if [ "${finished:-0}" -gt 0 ]; then needed=false; fi
+          fi
+          echo "needed=$needed" | tee -a "$GITHUB_OUTPUT"
+
   run:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90   # the first run also backfills 2 years and trains
     steps:

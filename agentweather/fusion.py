@@ -5,7 +5,7 @@ variable we take the first non-missing value in the priority list below; the
 winning source is recorded in ``aqi_source`` / ``weather_source``.
 
 Imputation strategy (applied after fusion, in this order):
-1. Gaps that the fallback source (Open-Meteo) could fill were already filled by fusion.
+1. Gaps that a fallback source could fill were already filled by fusion.
 2. ``precipitation`` - remaining gaps set to 0 mm (most hours are dry; interpolating rain is meaningless).
 3. Short gaps (<= 6 h) in continuous variables - time-based linear interpolation.
    Wind direction is interpolated through its sin/cos components to respect the 0/360 wrap.
@@ -28,7 +28,9 @@ PRIORITY = {
     "co": ["openweather", "openmeteo"], "so2": ["openweather", "openmeteo"],
     "uv_index": ["openmeteo"],
 }
-WEATHER_PRIORITY = ["openweather", "openmeteo"]
+# Open-Meteo first: the models are trained on two years of it, and OpenWeather readings differ enough
+# (up to 4 °C and 72 points of humidity in December 2026) to put jumps into the series.
+WEATHER_PRIORITY = ["openmeteo", "openweather"]
 SHORT_GAP_HOURS = 6
 
 
