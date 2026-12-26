@@ -102,7 +102,7 @@ Each node is wrapped so a failure is logged to the failure log and the graph sti
 |---|---|
 | AQICN and OpenWeather Current have no free history | backfill from OpenWeather air-pollution history + Open-Meteo; same code path as hourly |
 | ERA5 archive lags ~5 days | the last weeks come from Open-Meteo's forecast endpoint with explicit dates |
-| GitHub cron is best-effort (late / skipped runs) | four start times per hour, where a run ends at once if the hour is already done; every run re-reads 7 days of context and back-fills missing hours |
+| GitHub cron is best-effort (late / skipped runs) | not solved: GitHub started 1 to 5 scheduled runs a day from 12 to 26 December 2026. Four start times per hour (since 25 December) have not raised that number so far. The effect is limited because every run re-reads 7 days of context and back-fills missing hours, so the data has no gaps, but forecasts can be several hours old |
 | Live weather came from OpenWeather but the training history from Open-Meteo. The two differed by up to 4 °C and 72 points of humidity on the 35 hours concerned, and forecasts copied the jumps | Open-Meteo is the main weather source and OpenWeather the fallback; hours stored from the fallback are replaced once Open-Meteo has them |
 | Hours missed by GitHub's cron were filled from Open-Meteo, whose AQI for Lahore differs a lot from OpenWeather's: 194 of the 224 hours from 11 to 21 December 2026 | missed hours are filled from OpenWeather's air-pollution history, and stored Open-Meteo pollution values are replaced once OpenWeather has them |
 | Wind direction is circular (359° ≈ 1°) | model sin/cos, recombine with `atan2`, circular MAE; one family chosen for speed + direction together |
@@ -169,5 +169,10 @@ and the failure log have therefore not been needed in production yet.
 | UV index | 263 | 0.10 | 0.24 | +0.03 |
 | Wind speed (m/s) | 263 | 0.53 | 0.67 | -0.13 |
 
-AQI is the weakest forecast. It is too high on average, mainly because most hours from 11 to 21 December were
-observed with Open-Meteo, whose AQI for Lahore is much lower than the OpenWeather values the model was trained on.
+AQI is the weakest forecast, and its error changed direction:
+
+* **11 to 21 December: too high**, by about 50 to 100 points on most days. Most of these hours were observed with
+  Open-Meteo, whose AQI for Lahore is much lower than the OpenWeather values the model was trained on.
+* **25 and 26 December: too low**, by about 125 points on average, although all these hours came from OpenWeather. The
+  observed AQI rose to about 440 on average and the forecasts followed only part of the rise. Mixed sources are
+  therefore not the only cause; in this smog episode the model also underestimated the peak.

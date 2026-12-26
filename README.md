@@ -10,11 +10,15 @@ news-style report, and watches for data/model drift.
 
 | Piece | Where it runs | Trigger |
 |---|---|---|
-| Feature pipeline (fetch → fuse → impute → features → Hopsworks) | GitHub Actions `hourly.yml` | once per hour, with four start times because GitHub skips some |
+| Feature pipeline (fetch → fuse → impute → features → Hopsworks) | GitHub Actions `hourly.yml` | scheduled for every hour, but GitHub starts only some of the runs (see below) |
 | Historical backfill | same pipeline | automatically on the first run (empty feature store) or after a long gap; never when the store is just unreachable |
-| Agents: Forecast → Alert → Report → Drift (LangGraph) | GitHub Actions `hourly.yml` | every hour, after ingestion |
+| Agents: Forecast → Alert → Report → Drift (LangGraph) | GitHub Actions `hourly.yml` | after each ingestion run |
 | Training (SARIMAX, Random Forest, LSTM per metric + naive baseline) + SHAP + EDA + reports | GitHub Actions `train.yml` | daily, **and** dispatched automatically by the Drift Agent |
 | Dashboard (Streamlit) | Streamlit Community Cloud | redeploys itself on every push to `main` |
+
+> **How often it really runs.** GitHub does not guarantee scheduled runs. From 12 to 26 December 2026 it started 1 to 5
+> hourly runs a day, so there are gaps of several hours between forecasts. The next run fills in the observations of
+> the missed hours, so the stored data has no gaps.
 
 After the one-time setup below, **nothing needs a click**: the first push bootstraps everything
 (backfill → first training → first forecast) and then it runs forever; the dashboard reads the
