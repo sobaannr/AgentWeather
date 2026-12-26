@@ -28,7 +28,7 @@ def _aqi_bands(fig: go.Figure, ymax: float) -> None:
 def render() -> None:
     ui.page_header("Forecast explorer", "Explore the 24-hour forecast",
                    "Choose a variable, compare with what was observed, and see how the forecast changed "
-                   "from one hourly run to the next.")
+                   "from one run to the next.")
     ledger = D.read("forecast_ledger", days=3)
     if ledger.empty:
         ui.no_data("No forecasts yet.")
@@ -42,7 +42,7 @@ def render() -> None:
     max_prev = int(min(12, len(runs) - 1))
     n_prev = c3.slider("Earlier runs to overlay", 0, max(max_prev, 1), min(3, max_prev), key="fx_prev",
                        disabled=max_prev < 1,
-                       help="Each hourly run re-forecasts the next 24 hours; overlaying earlier runs shows "
+                       help="Each run re-forecasts the next 24 hours; overlaying earlier runs shows "
                             "how stable the forecast is.")
     show_table = c4.toggle("Table", key="fx_table")
 

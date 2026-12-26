@@ -62,7 +62,7 @@ def _drift(drift: pd.DataFrame) -> None:
             theme.style(f2, height=90 + 30 * len(grid), legend=False, hover="closest")
             f2.update_yaxes(showgrid=False)
             f2.update_xaxes(showspikes=False, nticks=8)
-            ui.chart_title("PSI history by feature", "One column per hourly check. Darker means larger shift.")
+            ui.chart_title("PSI history by feature", "One column per check. Darker means larger shift.")
             ui.show(f2, key="mon_psi_heatmap")
 
     ui.section("Model drift", "Recent 24-hour-ahead RMSE from the Forecast Ledger divided by the validation RMSE. "
@@ -151,7 +151,7 @@ def _accuracy() -> None:
 
 def render() -> None:
     ui.page_header("Operations", "Drift and forecast accuracy",
-                   "The Drift Agent checks every hour whether live data or model errors have moved away "
+                   "The Drift Agent checks in each pipeline run whether live data or model errors have moved away "
                    "from training conditions.")
     drift = D.read("drift_log", days=14)
     if drift.empty:

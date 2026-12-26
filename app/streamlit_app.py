@@ -119,7 +119,7 @@ with st.sidebar:
     st.divider()
     st.markdown(
         "<div class='aw-muted' style='font-size:12.5px;line-height:1.5'>"
-        "Hourly ingestion and agents, daily training and drift-triggered retraining run on GitHub Actions. "
+        "Ingestion and agents (scheduled hourly, though GitHub skips some runs), daily training and drift-triggered retraining run on GitHub Actions. "
         "Features, logs and models are stored in Hopsworks; agents are orchestrated with LangGraph.</div>",
         unsafe_allow_html=True)
     repo = os.getenv("GITHUB_REPOSITORY") or "sobaannr/AgentWeather"

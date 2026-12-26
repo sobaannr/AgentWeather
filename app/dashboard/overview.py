@@ -129,7 +129,7 @@ def render() -> None:
 
     now_disp = D.to_display(D.utcnow())
     ui.page_header("Overview", f"{config.CITY} weather and air quality",
-                   "Observations, 24-hour forecasts and agent output, refreshed every hour.",
+                   "Observations, 24-hour forecasts and agent output, updated by each pipeline run.",
                    right=f"{now_disp:%A %d %B %Y, %H:%M}<br>{D.tz_label()}")
     if obs.empty and ledger.empty:
         ui.no_data("No data in the feature store yet. The hourly pipeline fills it automatically.")
