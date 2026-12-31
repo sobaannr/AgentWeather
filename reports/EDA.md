@@ -1,18 +1,18 @@
 # Exploratory data analysis - Lahore
 
-18,148 hourly observations from 2024-12-04 00:00:00 to 2026-12-30 03:00:00 UTC.
+18,172 hourly observations from 2024-12-04 00:00:00 to 2026-12-31 03:00:00 UTC.
 
 ## Summary statistics
 
 ```
                  count    mean     std  min     25%     50%     75%     max
-aqi            18148.0  188.00  121.08  0.0  106.30  154.90  202.20  500.00
-temperature    18148.0   24.08    8.53  3.3   17.30   25.50   30.40   46.50
-precipitation  18148.0    0.09    0.68  0.0    0.00    0.00    0.00   17.10
-humidity       18148.0   63.87   22.89  5.0   47.00   67.00   83.00  100.00
-uv_index       18148.0    1.23    2.04  0.0    0.00    0.00    1.80   10.60
-wind_speed     18148.0    1.56    0.94  0.0    0.91    1.41    2.04    7.95
-wind_dir       18148.0  174.28  109.17  0.0   83.00  142.00  288.00  359.00
+aqi            18172.0  187.98  121.00  0.0  106.40  155.00  202.10  500.00
+temperature    18172.0   24.06    8.54  3.3   17.20   25.50   30.40   46.50
+precipitation  18172.0    0.09    0.68  0.0    0.00    0.00    0.00   17.10
+humidity       18172.0   63.87   22.88  5.0   47.00   67.00   83.00  100.00
+uv_index       18172.0    1.23    2.04  0.0    0.00    0.00    1.80   10.60
+wind_speed     18172.0    1.56    0.94  0.0    0.91    1.41    2.04    7.95
+wind_dir       18172.0  174.44  109.18  0.0   83.00  142.00  288.00  359.00
 ```
 
 ## Imputation and sources
@@ -25,7 +25,7 @@ wind_dir       18148.0  174.28  109.17  0.0   83.00  142.00  288.00  359.00
 
 ![aqi](eda/aqi.png)
 
-- mean 188.00, median 154.90, std 121.08, min 0.00, max 500.00
+- mean 187.98, median 155.00, std 121.00, min 0.00, max 500.00
 - skewness 1.58; autocorrelation lag-1h 0.98, lag-24h 0.84 (lag-24h autocorrelation is what the persistence baseline exploits)
 - peak hour (local): 11:00
 
@@ -33,8 +33,8 @@ wind_dir       18148.0  174.28  109.17  0.0   83.00  142.00  288.00  359.00
 
 ![temperature](eda/temperature.png)
 
-- mean 24.08, median 25.50, std 8.53, min 3.30, max 46.50
-- skewness -0.21; autocorrelation lag-1h 0.99, lag-24h 0.97 (lag-24h autocorrelation is what the persistence baseline exploits)
+- mean 24.06, median 25.50, std 8.54, min 3.30, max 46.50
+- skewness -0.20; autocorrelation lag-1h 0.99, lag-24h 0.97 (lag-24h autocorrelation is what the persistence baseline exploits)
 - peak hour (local): 14:00
 
 ## Precipitation (mm/h)
@@ -42,14 +42,14 @@ wind_dir       18148.0  174.28  109.17  0.0   83.00  142.00  288.00  359.00
 ![precipitation](eda/precipitation.png)
 
 - mean 0.09, median 0.00, std 0.68, min 0.00, max 17.10
-- skewness 13.27; autocorrelation lag-1h 0.47, lag-24h 0.09 (lag-24h autocorrelation is what the persistence baseline exploits)
+- skewness 13.28; autocorrelation lag-1h 0.47, lag-24h 0.09 (lag-24h autocorrelation is what the persistence baseline exploits)
 - peak hour (local): 5:00
 
 ## Relative humidity (%)
 
 ![humidity](eda/humidity.png)
 
-- mean 63.87, median 67.00, std 22.89, min 5.00, max 100.00
+- mean 63.87, median 67.00, std 22.88, min 5.00, max 100.00
 - skewness -0.46; autocorrelation lag-1h 0.97, lag-24h 0.90 (lag-24h autocorrelation is what the persistence baseline exploits)
 - peak hour (local): 6:00
 
@@ -73,8 +73,8 @@ wind_dir       18148.0  174.28  109.17  0.0   83.00  142.00  288.00  359.00
 
 ![wind_dir](eda/wind_dir.png)
 
-- mean 174.28, median 142.00, std 109.17, min 0.00, max 359.00
-- skewness 0.18; autocorrelation lag-1h 0.72, lag-24h 0.27 (lag-24h autocorrelation is what the persistence baseline exploits)
+- mean 174.44, median 142.00, std 109.18, min 0.00, max 359.00
+- skewness 0.17; autocorrelation lag-1h 0.72, lag-24h 0.27 (lag-24h autocorrelation is what the persistence baseline exploits)
 - peak hour (local): 14:00
 
 ## Correlations
