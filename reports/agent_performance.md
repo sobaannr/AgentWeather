@@ -1,10 +1,10 @@
 # Agent performance - last 30 days (Lahore)
 
-_Generated automatically 2027-01-01 07:36 UTC._
+_Generated automatically 2027-01-01 08:50 UTC._
 
 ## Agent runs
 
-- Runs: 66 started, 59 finished without errors (89.4%), 6 broke off before the end; median duration 528.7s
+- Runs: 67 started, 60 finished without errors (89.6%), 6 broke off before the end; median duration 528.8s
 - Reports published: 19 (7 triggered by new alerts)
 
 ## Alert quality
