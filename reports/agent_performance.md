@@ -1,53 +1,53 @@
 # Agent performance - last 30 days (Lahore)
 
-_Generated automatically 2027-01-01 08:50 UTC._
+_Generated automatically 2027-01-02 08:22 UTC._
 
 ## Agent runs
 
-- Runs: 67 started, 60 finished without errors (89.6%), 6 broke off before the end; median duration 528.8s
+- Runs: 70 started, 62 finished without errors (88.6%), 6 broke off before the end; median duration 533.7s
 - Reports published: 19 (7 triggered by new alerts)
 
 ## Alert quality
 
-- Alert messages: 230 (3 distinct hazards); LLM-written 100.0%, template fallback 0.0%
-- By level: danger: 186, advisory: 44
-- **Verification (precision)**: 76.2% of 101 finished alert windows saw the hazard actually observed.
+- Alert messages: 238 (3 distinct hazards); LLM-written 100.0%, template fallback 0.0%
+- By level: danger: 192, advisory: 46
+- **Verification (precision)**: 76.9% of 104 finished alert windows saw the hazard actually observed.
   - advisory: 55.8% of 43
-  - danger: 91.4% of 58
+  - danger: 91.8% of 61
 
 ## Drift detection
 
-- Checks (one per metric and run): 782; drift events: 385 (data 308, model 77)
+- Checks (one per metric and run): 810; drift events: 394 (data 316, model 78)
 - Retraining runs triggered: 13
-  - data/aqi: latest score 0.902 (threshold 0.25), max 8.393
-  - data/humidity: latest score 0.395 (threshold 0.25), max 1.250
-  - data/pm25: latest score 3.052 (threshold 0.25), max 7.738
+  - data/aqi: latest score 1.051 (threshold 0.25), max 8.393
+  - data/humidity: latest score 0.503 (threshold 0.25), max 1.250
+  - data/pm25: latest score 3.098 (threshold 0.25), max 7.738
   - data/precipitation: latest score 0.000 (threshold 0.25), max 0.000
-  - data/pressure: latest score 1.177 (threshold 0.25), max 3.099
-  - data/temperature: latest score 0.132 (threshold 0.25), max 1.706
-  - data/uv_index: latest score 0.059 (threshold 0.25), max 0.307
-  - data/wind_speed: latest score 0.138 (threshold 0.25), max 0.695
-  - model/aqi: latest score 1.064 (threshold 1.5), max 2.203
-  - model/humidity: latest score 1.584 (threshold 1.5), max 1.823
-  - model/precipitation: latest score 0.198 (threshold 1.5), max 12.047
-  - model/temperature: latest score 0.754 (threshold 1.5), max 2.234
-  - model/uv_index: latest score 0.361 (threshold 1.5), max 1.432
-  - model/wind_speed: latest score 1.405 (threshold 1.5), max 2.256
+  - data/pressure: latest score 1.287 (threshold 0.25), max 3.099
+  - data/temperature: latest score 0.172 (threshold 0.25), max 1.706
+  - data/uv_index: latest score 0.048 (threshold 0.25), max 0.307
+  - data/wind_speed: latest score 0.127 (threshold 0.25), max 0.695
+  - model/aqi: latest score 1.102 (threshold 1.5), max 2.203
+  - model/humidity: latest score 1.378 (threshold 1.5), max 1.823
+  - model/precipitation: latest score 0.220 (threshold 1.5), max 12.047
+  - model/temperature: latest score 0.795 (threshold 1.5), max 2.234
+  - model/uv_index: latest score 0.461 (threshold 1.5), max 1.432
+  - model/wind_speed: latest score 1.305 (threshold 1.5), max 2.256
 
 ## LLM calls and failures
 
-- Calls: 82; success 98.8%; failures 1
-- Latency (successful): median 0.72s, p95 1.65s
-- Calls by agent: alert_agent: 62, report_agent: 19, forecast_agent: 1
-- Failure reasons: No recent features in the feature store (1)
+- Calls: 85; success 97.6%; failures 2
+- Latency (successful): median 0.72s, p95 1.64s
+- Calls by agent: alert_agent: 64, report_agent: 19, forecast_agent: 2
+- Failure reasons: No recent features in the feature store (1); ('Connection aborted.', RemoteDisconnected('Remote end closed connection without (1)
 
 ## Live forecast skill (24 h ahead, verified against observations)
 
 | metric | n | MAE | RMSE | bias |
 |---|---|---|---|---|
-| aqi | 420 | 62.68 | 76.86 | +29.75 |
-| temperature | 420 | 1.20 | 1.60 | +0.13 |
-| precipitation | 420 | 0.09 | 0.44 | -0.03 |
-| humidity | 420 | 6.26 | 9.17 | -1.06 |
-| uv_index | 420 | 0.10 | 0.23 | +0.03 |
-| wind_speed | 420 | 0.54 | 0.69 | -0.10 |
+| aqi | 439 | 63.21 | 77.21 | +25.21 |
+| temperature | 439 | 1.21 | 1.62 | +0.06 |
+| precipitation | 439 | 0.09 | 0.43 | -0.03 |
+| humidity | 439 | 6.19 | 9.04 | -0.88 |
+| uv_index | 439 | 0.10 | 0.23 | +0.02 |
+| wind_speed | 439 | 0.53 | 0.68 | -0.10 |
